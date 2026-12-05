@@ -24,7 +24,7 @@ jobs:
 
       - name: Ensure PDM
         run: |
-          python3 -m pip install pdm==2.13.2 pdm-mina "mina-build<0.6" "pdm-backend<2.4.0"
+          python3 -m pip install pdm==2.13.2 pdm-mina "mina-build<0.6" "pdm-backend<2.4.0" "unearth<=0.18.3"
 
       - name: Build Package
         run: |
