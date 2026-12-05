@@ -282,6 +282,7 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
         self.use_markdown = False
         self.in_markdown = 0
         self.ark_payload: dict | None = None
+        self.card_payload: dict | None = None
         self.content = ""
         self.blockquote_depth = 0
         self.blockquote_line_start = True
@@ -293,7 +294,13 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
         # self.file_data = {}  # value, content_type, filename
 
     async def flush(self):
-        if not self.content and not self.attachment and not self.rows and not self.ark_payload:
+        if (
+            not self.content
+            and not self.attachment
+            and not self.rows
+            and not self.ark_payload
+            and not self.card_payload
+        ):
             self.reset()
             return
         self.strip_buttons()
@@ -339,6 +346,10 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
             data["content"] = " "
             data.pop("markdown", None)
             data.update(self.ark_payload)
+        elif self.card_payload:
+            data["content"] = " "
+            data.pop("markdown", None)
+            data.update(self.card_payload)
         try:
             if self.channel_id.startswith("private:") or (self.referrer and self.referrer.get("direct", False)):
                 endpoint = f"v2/users/{self.channel_id.split(':',1)[-1]}/messages"
@@ -382,6 +393,7 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
         self.reference = ""
         self.attachment = None
         self.ark_payload = None
+        self.card_payload = None
         self.use_markdown = False
         self.in_markdown = 0
         self.md_templates = None
@@ -625,6 +637,21 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
                 await self.flush()
                 await self.render(children)
                 await self.flush()
+            case "qq:card":
+                await self.flush()
+                self.card_payload = {
+                    "msg_type": 8,
+                    "card": {
+                        "type": "tuwen",
+                        "content": {
+                            "title": attrs["title"],
+                            "description": attrs["description"],
+                            "url": attrs["url"],
+                            "pic_url": attrs["pic_url"],
+                        },
+                    },
+                }
+                await self.flush()
             case "quote":
                 self.reference = attrs["id"]
             case "blockquote":
@@ -775,10 +802,11 @@ def decode_segments(event: dict) -> list[Element]:
 
 def decode_reply(msg_element: dict, msg_idx: str | None) -> Quote:
     elements: list[Element] = []
-    if "msg_idx" in msg_element and (obj := MESSAGE_MAPPING.get(msg_element["msg_idx"])) and obj.user:
+    idx = msg_element.get("msg_idx") or msg_idx
+    if idx and (obj := MESSAGE_MAPPING.get(idx)) and obj.user:
         elements.append(E.author(id=obj.user.id, name=obj.user.name, avatar=obj.user.avatar))
         elements.extend(obj.message)
-        return Quote(msg_element["msg_idx"], content=elements)
+        return Quote(idx, content=elements)
     if "author" in msg_element:
         name = msg_element["author"]["username"]
         elements.append(E.author(id=msg_element["author"].get("id", name), name=name))
@@ -798,7 +826,7 @@ def decode_reply(msg_element: dict, msg_idx: str | None) -> Quote:
     if attachments := msg_element.get("attachments"):
         for i in attachments:
             elements.append(_decode_attachment(i))
-    return Quote(msg_element.get("msg_idx", msg_idx), content=elements)
+    return Quote(idx, content=elements)
 
 
 IDX_MAPPING: DequeDict[str, str] = DequeDict(1024)

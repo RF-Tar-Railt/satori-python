@@ -163,7 +163,7 @@ def decode_group_member(profile: dict, app_id: str) -> Member:
     user = decode_group_user(profile, app_id)
     return Member(
         user,
-        profile.get("nick"),
+        profile.get("member_nickname"),
         avatar=user.avatar,
         joined_at=datetime.fromisoformat(profile["joined_at"]) if "joined_at" in profile else None,
         roles=[ROLE_MAPPING[profile.get("member_role", "member")]],

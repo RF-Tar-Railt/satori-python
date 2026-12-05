@@ -28,6 +28,7 @@ from satori.server.route import (
     UserOpParam,
 )
 
+from .exception import ActionFailed
 from .message import IDX_MAPPING, MESSAGE_MAPPING, QQGroupMessageEncoder, QQGuildMessageEncoder, decode_segments
 from .utils import (
     ROLE_MAPPING,
@@ -155,14 +156,21 @@ def apply(
                 )
                 return decode_user(res)
             raise NotFoundException("qqguild platform does not support user.get without guild_id")
-        # raise NotFoundException("qq platform does not support user.get")
         app_id = net.bot_id_mapping[login_getter(request.self_id, request.platform == "qqguild").id]
-        return decode_user(
-            {
-                "id": request.params["user_id"],
-                "avatar": USER_AVATAR_URL.format(app_id=app_id, user_id=request.params["user_id"]),
-            }
-        )
+        try:
+            res1 = await net.call_api(
+                "get",
+                f"users/{request.params['user_id']}/info",
+            )
+            res1["id"] = request.params["user_id"]
+            return decode_user(res1)
+        except ActionFailed:
+            return decode_user(
+                {
+                    "id": request.params["user_id"],
+                    "avatar": USER_AVATAR_URL.format(app_id=app_id, user_id=request.params["user_id"]),
+                }
+            )
 
     @adapter.route(Api.GUILD_GET)
     async def guild_get(request: Request[GuildGetParam]):

@@ -94,7 +94,7 @@ async def group_message_create(login, guild_login, net, payload: Payload):
     member = decode_group_member(raw["author"], app_id)
     msg = decode_segments(raw)
     if payload.type == "GROUP_AT_MESSAGE_CREATE":
-        msg.insert(0, At(login.id))
+        msg.insert(0, At(login.id, name=login.user.name))
         if len(msg) >= 2 and isinstance(msg[1], Text):
             text = msg[1].text.lstrip()
             if not text:
@@ -115,8 +115,7 @@ async def group_message_create(login, guild_login, net, payload: Payload):
             for at in ats:
                 mention = mentions.get(at.id)
                 if mention:
-                    at.name = mention.get("username")
-                    at._attrs["username"] = mention.get("username")
+                    at.name = at._attrs["name"] = mention.get("member_nickname") or mention.get("username") or at.name
                     if mention.get("is_you", False):
                         at.id = login.id
                         at._attrs["id"] = login.id
@@ -124,7 +123,6 @@ async def group_message_create(login, guild_login, net, payload: Payload):
     msg_idx = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}.get("msg_idx")
     if raw.get("message_type") == 103:
         msg.insert(0, decode_reply(raw["msg_elements"][0], msg_idx))
-    print(msg, raw)
     event = Event(
         EventType.MESSAGE_CREATED,
         (

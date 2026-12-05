@@ -96,7 +96,7 @@ class Element:
         type: str | Render[Fragment, Any],
         attrs: dict[str, Any] | None = None,
         *children: Fragment,
-        source: str | None = None
+        source: str | None = None,
     ) -> None:
         self.attrs = {}
         self.children = []
