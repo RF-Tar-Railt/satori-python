@@ -96,9 +96,11 @@ class Element:
         type: str | Render[Fragment, Any],
         attrs: dict[str, Any] | None = None,
         *children: Fragment,
+        source: str | None = None
     ) -> None:
         self.attrs = {}
         self.children = []
+        self.source = source
         if attrs:
             for k, v in attrs.items():
                 if v is None:

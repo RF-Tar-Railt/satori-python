@@ -144,6 +144,8 @@ class Element:
         return self._attrs[key]
 
     def raw(self) -> RawElement:
+        if not self._attrs:
+            self._attrs = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
         return RawElement(self.tag, self._attrs, [c.raw() for c in self._children])
 
 
