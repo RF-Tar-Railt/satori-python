@@ -120,9 +120,10 @@ async def group_message_create(login, guild_login, net, payload: Payload):
                         at.id = login.id
                         at._attrs["id"] = login.id
     scene = raw["message_scene"]
-    msg_idx = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}.get("msg_idx")
+    ext = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}
+    msg_idx = ext.get("msg_idx")
     if raw.get("message_type") == 103:
-        msg.insert(0, decode_reply(raw["msg_elements"][0], msg_idx))
+        msg.insert(0, decode_reply(raw["msg_elements"][0], ext.get("ref_msg_idx")))
     event = Event(
         EventType.MESSAGE_CREATED,
         (
@@ -165,9 +166,10 @@ async def c2c_message_create(login, guild_login, net, payload: Payload):
     channel = Channel(f"private:{user.id}", ChannelType.DIRECT)
     msg = decode_segments(raw)
     scene = raw["message_scene"]
-    msg_idx = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}.get("msg_idx")
+    ext = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}
+    msg_idx = ext.get("msg_idx")
     if raw.get("message_type") == 103:
-        msg.insert(0, decode_reply(raw["msg_elements"][0], msg_idx))
+        msg.insert(0, decode_reply(raw["msg_elements"][0], ext.get("ref_msg_idx")))
     event = Event(
         EventType.MESSAGE_CREATED,
         (

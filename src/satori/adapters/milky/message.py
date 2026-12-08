@@ -515,7 +515,7 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
 
 
 async def _decode_reply(net: MilkyNetwork, payload: dict, data: dict, message_seq: int) -> Element | None:
-    if all(k in data for k in ("sender_id", "time", "segments")):
+    if all(k in data for k in ("sender_id", "time", "segments")) and data["segments"]:
         user = User(str(data["sender_id"]), data.get("sender_name"), avatar=user_avatar(data["sender_id"]))
         elements = await _decode_segments(net, payload, data["segments"])
         content = []
