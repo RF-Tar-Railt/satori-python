@@ -286,12 +286,18 @@ def apply(
         scene, peer_id = get_scene_and_peer(request.params["channel_id"])
         if scene != "group":
             raise RuntimeError("Reactions only supported in group channels")
+        emoji_id = request.params["emoji_id"]
+        if emoji_id.isdigit() and int(emoji_id) < 1000:
+            reaction_type = "face"
+        else:
+            reaction_type = "emoji"
         await net.call_api(
             "send_group_message_reaction",
             {
                 "group_id": peer_id,
                 "message_seq": int(request.params["message_id"]),
-                "reaction": request.params["emoji_id"],
+                "reaction": emoji_id,
+                "reaction_type": reaction_type,
                 "is_add": True,
             },
         )
@@ -303,12 +309,18 @@ def apply(
         scene, peer_id = get_scene_and_peer(request.params["channel_id"])
         if scene != "group":
             raise RuntimeError("Reactions only supported in group channels")
+        emoji_id = request.params["emoji_id"]
+        if emoji_id.isdigit() and int(emoji_id) < 1000:
+            reaction_type = "face"
+        else:
+            reaction_type = "emoji"
         await net.call_api(
             "send_group_message_reaction",
             {
                 "group_id": peer_id,
                 "message_seq": int(request.params["message_id"]),
-                "reaction": request.params["emoji_id"],
+                "reaction": emoji_id,
+                "reaction_type": reaction_type,
                 "is_add": False,
             },
         )
