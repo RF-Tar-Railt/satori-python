@@ -106,19 +106,19 @@ async def group_message_create(login, guild_login, net, payload: Payload):
         ats = [elem for elem in msg if isinstance(elem, At) and elem.id]
         if not ats:
             for mention in mentions.values():  # 兼容有 mentions 但没有 At 的情况
-                username = mention.get("username")
+                username = mention.get("member_nickname") or mention.get("username")
                 if mention.get("is_you", False):
-                    msg.insert(0, At(login.id, name=username))
+                    msg.insert(0, At.unpack({"id": login.id, "name": username, **mention}))
                 else:
-                    msg.append(At(mention["id"], name=username))
+                    msg.append(At.unpack({"id": mention["id"], "name": username, **mention}))
         else:
             for at in ats:
                 mention = mentions.get(at.id)
                 if mention:
                     at.name = at._attrs["name"] = mention.get("member_nickname") or mention.get("username") or at.name
+                    at._attrs.update(mention)
                     if mention.get("is_you", False):
-                        at.id = login.id
-                        at._attrs["id"] = login.id
+                        at.id = at._attrs["id"] = login.id
     scene = raw["message_scene"]
     ext = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}
     msg_idx = ext.get("msg_idx")
