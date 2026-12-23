@@ -21,7 +21,6 @@ class MilkyWebhookConfig(MilkyBaseConfig):
 
 
 class MilkyWebhookAdapter(MilkyBaseAdapter[MilkyWebhookConfig]):
-
     def __init__(
         self,
         config: MilkyWebhookConfig,
@@ -78,7 +77,7 @@ class MilkyWebhookAdapter(MilkyBaseAdapter[MilkyWebhookConfig]):
         try:
             await self.handle_event(payload)
         except Exception as e:  # pragma: no cover - defensive
-            logger.exception("Error while processing milky webhook event", exc_info=e)
+            logger.opt(exception=e).exception("Error while processing milky webhook event")
             return JSONResponse({"error": "internal error"}, status_code=500)
         return Response(status_code=204)
 

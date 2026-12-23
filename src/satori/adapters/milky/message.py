@@ -465,8 +465,8 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                             "messages"
                         ]
                     except Exception as e:
-                        logger.error(
-                            f"Failed to fetch forwarded messages for forward_id {forward_id}: {payload}", exc_info=e
+                        logger.opt(exception=e).error(
+                            f"Failed to fetch forwarded messages for forward_id {forward_id}: {payload}"
                         )
                         messages = []
                     forward_elements = []
@@ -485,8 +485,8 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                                     },
                                 )
                             except Exception as e:
-                                logger.error(
-                                    f"Failed to fetch message {msg['message_seq']} for forward: {payload}", exc_info=e
+                                logger.opt(exception=e).error(
+                                    f"Failed to fetch message {msg['message_seq']} for forward: {payload}"
                                 )
                                 pass
                         if response:
@@ -533,7 +533,7 @@ async def _decode_reply(net: MilkyNetwork, payload: dict, data: dict, message_se
             },
         )
     except Exception as e:
-        logger.error(f"Failed to fetch message {message_seq} for reply: {payload}", exc_info=e)
+        logger.opt(exception=e).error(f"Failed to fetch message {message_seq} for reply: {payload}")
         return None
     if not response or "message" not in response:
         return None
