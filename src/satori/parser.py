@@ -158,7 +158,7 @@ class Element:
         def _attr(key: str, value: Any):
             if value is None:
                 return ""
-            key = param_case(key)
+            key = convert_case(key, "-")
             if value is True:
                 return f" {key}"
             if value is False:

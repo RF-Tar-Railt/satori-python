@@ -23,7 +23,7 @@ else:
 @dataclass(slots=True)
 class ModelBase:
     __converter__: ClassVar[dict[str, Callable[[Any], Any]]] = {}
-    _raw_data: dict[str, Any] = field(init=False, default_factory=dict, repr=False, compare=False, hash=False)
+    _raw_data: dict[str, Any] = field(init=False, repr=False, compare=False, hash=False)
 
     @classmethod
     def before_parse(cls, raw: dict):

@@ -1,6 +1,7 @@
+import dataclasses
 from base64 import b64encode
 from collections.abc import Callable, Sequence
-from dataclasses import InitVar, dataclass, field
+from dataclasses import MISSING, InitVar, dataclass, field
 from io import BytesIO
 from pathlib import Path
 from types import UnionType
@@ -9,7 +10,7 @@ from typing_extensions import Self, override
 
 from ._vendor.fleep import get
 from .parser import Element as RawElement
-from .parser import escape, param_case, parse
+from .parser import convert_case, escape, parse
 from .parser import select as select_raw
 from .utils import decode
 
@@ -24,14 +25,19 @@ def conv_bool(v: str | bool) -> bool:
     return v.lower() == "true"
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Element:
     _attrs: dict[str, Any] = field(init=False, default_factory=dict)
     _children: list["Element"] = field(init=False, default_factory=list)
 
     __names__: ClassVar[tuple[str, ...]]
+    __element_type__: ClassVar[str]
     __convert_fields__: ClassVar[dict[str, Literal[True] | Callable[[str], Any]]]
     __unpack_names__: ClassVar[frozenset[str]]
+
+    def __post_init__(self):
+        self._attrs = {k: getattr(self, k) for k in self.__unpack_names__}
+        self._attrs = {k: v for k, v in self._attrs.items() if v is not None}
 
     def __init_subclass__(cls, **kwargs):
         convert_fields = {}
@@ -67,6 +73,7 @@ class Element:
                 else:
                     names = names + parent_names
         cls.__unpack_names__ = frozenset(names if names is not None else annotations.keys())
+        cls.__element_type__ = cls.__name__.lower()
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
@@ -95,13 +102,13 @@ class Element:
 
     @property
     def tag(self) -> str:
-        return self.__class__.__name__.lower()
+        return self.__element_type__
 
     def attributes(self) -> str:
         def _attr(key: str, value: Any):
             if value is None:
                 return ""
-            key = param_case(key)
+            key = convert_case(key, "-")
             if value is True:
                 return f" {key}"
             if value is False:
@@ -111,26 +118,21 @@ class Element:
         return "".join(_attr(k, v) for k, v in self._attrs.items())
 
     def dumps(self, strip: bool = False) -> str:
-        if not self._attrs:
-            self._attrs = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
-        if self.tag == "text" and "text" in self._attrs:
-            return self._attrs["text"] if strip else escape(self._attrs["text"])
+        # if self.__element_type__ == "text" and "text" in self._attrs:
+        #     return self._attrs["text"] if strip else escape(self._attrs["text"])
         inner = "".join(c.dumps(strip) for c in self._children)
         if strip:
             return inner
         attrs = self.attributes()
         if not self._children:
-            return f"<{self.tag}{attrs}/>"
-        return f"<{self.tag}{attrs}>{inner}</{self.tag}>"
+            return f"<{self.__element_type__}{attrs}/>"
+        return f"<{self.__element_type__}{attrs}>{inner}</{self.__element_type__}>"
 
     def __str__(self) -> str:
         return self.dumps()
 
     def __repr__(self) -> str:
-        if not self._attrs:
-            self._attrs = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
-        args = {**self._attrs}
-        elem = f"{self.__class__.__name__}(" + ", ".join(f"{k}={v!r}" for k, v in args.items())
+        elem = f"{self.__class__.__name__}(" + ", ".join(f"{k}={v!r}" for k, v in self._attrs.items())
         if self._children:
             elem += ", [" + ", ".join(repr(i) for i in self._children) + "]"
         return elem + ")"
@@ -146,12 +148,10 @@ class Element:
         return self._attrs[key]
 
     def raw(self) -> RawElement:
-        if not self._attrs:
-            self._attrs = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
         return RawElement(self.tag, self._attrs, [c.raw() for c in self._children])
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Text(Element):
     """一段纯文本。"""
 
@@ -161,7 +161,6 @@ class Text(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["text"])
-        obj._attrs["text"] = attrs["text"]
         return obj
 
     @override
@@ -169,7 +168,7 @@ class Text(Element):
         return self.text if strip else escape(self.text)
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class At(Element):
     """<at> 元素用于提及某个或某些用户。"""
 
@@ -196,7 +195,7 @@ class At(Element):
         return At(type="here" if here else "all")
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Emoji(Element):
     """<emoji> 元素用于表示一个表情。"""
 
@@ -215,7 +214,7 @@ class Emoji(Element):
         return EmojiObject(self.id, self.name)
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Sharp(Element):
     """<sharp> 元素用于提及某个频道。"""
 
@@ -229,7 +228,7 @@ class Sharp(Element):
         return obj
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Link(Element):
     """<a> 元素用于显示一个链接。"""
 
@@ -258,7 +257,7 @@ class Link(Element):
         return self.href
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Resource(Element):
     src: str
     title: str | None = None
@@ -319,7 +318,7 @@ class Resource(Element):
         return cls.unpack(data)
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Image(Resource):
     """<img> 元素用于表示图片。"""
 
@@ -334,7 +333,7 @@ class Image(Resource):
         return "img"
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Audio(Resource):
     """<audio> 元素用于表示语音。"""
 
@@ -344,7 +343,7 @@ class Audio(Resource):
     __names__ = ("duration", "poster")
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Video(Resource):
     """<video> 元素用于表示视频。"""
 
@@ -356,7 +355,7 @@ class Video(Resource):
     __names__ = ("width", "height", "duration", "poster")
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class File(Resource):
     """<file> 元素用于表示文件。"""
 
@@ -365,7 +364,7 @@ class File(Resource):
     __names__ = ("poster",)
 
 
-@dataclass(init=False, repr=False)
+@dataclass(init=False, repr=False, slots=True)
 class Style(Element):
     """样式元素的基类。"""
 
@@ -378,10 +377,12 @@ class Style(Element):
         return obj
 
     def __init__(self, *text: "str | Text | Style"):
-        super().__init__()
+        self._attrs = {}
+        self._children = []
         self.__call__(*text)
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Bold(Style):
     """<b> 或 <strong> 元素用于将其中的内容以粗体显示。"""
 
@@ -391,6 +392,7 @@ class Bold(Style):
         return "b"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Italic(Style):
     """<i> 或 <em> 元素用于将其中的内容以斜体显示。"""
 
@@ -400,6 +402,7 @@ class Italic(Style):
         return "i"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Underline(Style):
     """<u> 或 <ins> 元素用于为其中的内容附加下划线。"""
 
@@ -409,6 +412,7 @@ class Underline(Style):
         return "u"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Strikethrough(Style):
     """<s> 或 <del> 元素用于为其中的内容附加删除线。"""
 
@@ -418,6 +422,7 @@ class Strikethrough(Style):
         return "s"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Spoiler(Style):
     """<spl> 元素用于将其中的内容标记为剧透 (默认会被隐藏，点击后才显示)。"""
 
@@ -427,6 +432,7 @@ class Spoiler(Style):
         return "spl"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Code(Style):
     """<code> 元素用于将其中的内容以等宽字体显示 (通常还会有特定的背景色)。"""
 
@@ -436,6 +442,7 @@ class Code(Style):
         return "code"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Superscript(Style):
     """<sup> 元素用于将其中的内容以上标显示。"""
 
@@ -445,6 +452,7 @@ class Superscript(Style):
         return "sup"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Subscript(Style):
     """<sub> 元素用于将其中的内容以下标显示。"""
 
@@ -454,6 +462,7 @@ class Subscript(Style):
         return "sub"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Br(Style):
     """<br> 元素表示一个独立的换行。"""
 
@@ -468,6 +477,7 @@ class Br(Style):
         return "br"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Paragraph(Style):
     """<p> 元素表示一个段落。在渲染时，它与相邻的元素之间会确保有一个换行。"""
 
@@ -477,6 +487,7 @@ class Paragraph(Style):
         return "p"
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Blockquote(Style):
     """<blockquote> 元素表示块引用"""
 
@@ -486,7 +497,7 @@ class Blockquote(Style):
         return "blockquote"
 
 
-@dataclass(init=False, repr=False)
+@dataclass(init=False, repr=False, slots=True)
 class Message(Element):
     """<message> 元素的基本用法是表示一条消息。
 
@@ -508,12 +519,18 @@ class Message(Element):
         forward: bool | None = None,
         content: Sequence[str | Element] | None = None,
     ):
+        self._attrs = {}
+        self._children = []
         self.id = id
+        if id is not None:
+            self._attrs["id"] = id
         self.forward = forward
-        super().__init__()
+        if forward is not None:
+            self._attrs["forward"] = forward
         self.__call__(*content or [])
 
 
+@dataclass(init=False, repr=False, slots=True)
 class Quote(Message):
     """<quote> 元素用于表示对消息引用。
 
@@ -523,7 +540,7 @@ class Quote(Message):
     pass
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Author(Element):
     """<author> 元素用于表示消息的作者。它的子元素会被渲染为作者的名字。"""
 
@@ -538,7 +555,7 @@ class Author(Element):
         return obj
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Button(Element):
     """<button> 元素用于表示一个按钮。它的子元素会被渲染为按钮的文本。"""
 
@@ -587,9 +604,11 @@ class Button(Element):
         raise ValueError("Button can only have one Text child")
 
 
-@dataclass(init=False, repr=False)
+@dataclass(init=False, repr=False, slots=True)
 class Custom(Element):
     """自定义元素用于构造标准元素以外的元素"""
+
+    _type: str
 
     __names__ = ()
 
@@ -600,14 +619,8 @@ class Custom(Element):
         children: Sequence[str | Element] | None = None,
     ):
         self._type = type
-        if not hasattr(self, "_attrs"):
-            self._attrs = attrs or {}
-        else:
-            self._attrs.update(attrs or {})
-        if not hasattr(self, "_children"):
-            self._children = [Text(i) if isinstance(i, str) else i for i in (children or [])]
-        else:
-            self._children.extend(Text(i) if isinstance(i, str) else i for i in (children or []))
+        self._attrs = attrs or {}
+        self._children = [Text(i) if isinstance(i, str) else i for i in (children or [])]
 
     @property
     @override
@@ -629,7 +642,7 @@ class Custom(Element):
         return elem + ")"
 
 
-@dataclass(repr=False)
+@dataclass(repr=False, slots=True)
 class Raw(Element):
     """Raw 元素表示原始文本"""
 
@@ -642,6 +655,41 @@ class Raw(Element):
         return self.content
 
 
+def _hook_init(cls):
+    all_init_fields = [
+        f
+        for f in cls.__dataclass_fields__.values()  # type: ignore
+        if f._field_type in (dataclasses._FIELD, dataclasses._FIELD_INITVAR)  # type: ignore
+    ]
+    std_init_fields, _ = dataclasses._fields_in_init_order(all_init_fields)  # type: ignore
+    if not std_init_fields or not cls.__dataclass_params__.init:  # type: ignore
+        return
+    self_name = "__dataclass_self__" if "self" in cls.__dataclass_fields__ else "self"
+    locals = {f"_type_{f.name}": f.type for f in all_init_fields}
+    locals.update(
+        {
+            "MISSING": MISSING,
+            "_HAS_DEFAULT_FACTORY": dataclasses._HAS_DEFAULT_FACTORY,  # type: ignore
+            "__dataclass_builtins_object__": object,
+        }
+    )
+    body_lines = ["self._children=[]", "self._attrs={}"]
+    for f in all_init_fields[2:]:
+        line = dataclasses._field_init(f, False, locals, self_name, True)  # type: ignore
+        if line:
+            body_lines.append(line)
+            body_lines.append(f"if {f.name} is not None: self._attrs[{f.name!r}] = {f.name}")
+    if not body_lines:
+        body_lines = ["pass"]
+
+    _init_params = [dataclasses._init_param(f) for f in std_init_fields]  # type: ignore
+    fn = dataclasses._create_fn(  # type: ignore
+        "__init__", [self_name] + _init_params, body_lines, locals=locals, globals=globals(), return_type=None
+    )
+    fn.__qualname__ = f"{cls.__qualname__}.{fn.__name__}"
+    cls.__init__ = fn
+
+
 def register_element(cls: type[TE], tag: str | None = None) -> type[TE]:
     """注册一个自定义元素类，使其可以被 `transform` 函数识别。
 
@@ -650,6 +698,7 @@ def register_element(cls: type[TE], tag: str | None = None) -> type[TE]:
     if not issubclass(cls, Element):
         raise TypeError("cls must be a subclass of Element")
     ELEMENT_TYPE_MAP[tag or cls.__name__.lower()] = cls
+    _hook_init(cls)
     return cls
 
 
@@ -792,3 +841,13 @@ class _E:
 
 
 E: Final = _E()
+
+
+def _gen_subclass(cls: type):
+    for scls in cls.__subclasses__():
+        yield scls
+        yield from _gen_subclass(scls)
+
+
+for elem_cls in _gen_subclass(Element):
+    _hook_init(elem_cls)

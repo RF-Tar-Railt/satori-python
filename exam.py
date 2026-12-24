@@ -1,5 +1,16 @@
-from satori import At, Link, Sharp, Text, transform
+from satori.element import At, Link, Sharp, Text, transform
+from satori.element import Image, Video
+from satori.element import Bold, Italic, Paragraph, Underline
+from satori.element import Author, Message
+from satori.element import E
+from satori.element import register_element
+from satori.element import Element
 from satori.parser import parse
+
+from dataclasses import dataclass
+import time
+
+start = time.perf_counter_ns()
 
 print(transform(parse('<at id="12345" name="abcd-def"/> foobar <a href="www.baidu.com">baidu</a>')))
 
@@ -14,7 +25,6 @@ print(chl)
 print(link)
 print(link1)
 
-from satori import Image, Video
 
 image = Image.of(url="https://example.com/image.png", name="image.png")
 print(image)
@@ -32,12 +42,10 @@ print(
     ))
 )
 
-from satori import Bold, Italic, Paragraph, Underline
 
 text = Bold("hello", Italic("world,"), Underline()("Satori!"), Paragraph("This is a paragraph."))
 print(text)
 
-from satori import Author, Message
 
 message = Message(forward=True)(
     Message(id="123456789"),
@@ -48,14 +56,12 @@ message = Message(forward=True)(
 print(message)
 print(transform(parse(str(message))))
 
-from satori import E
+end = time.perf_counter_ns()
+print(f"Execution time: {end - start} ns")
+
 
 print(E("<qq:passive id={ id }/>", {"id": "123456789"}))
 print(repr(E("<qq:passive id={ id }/>", {"id": "123456789"})))
-from dataclasses import dataclass
-
-from satori import register_element
-from satori.element import Element
 
 
 @dataclass(repr=False)
