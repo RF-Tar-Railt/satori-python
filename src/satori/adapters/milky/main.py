@@ -105,7 +105,7 @@ class MilkyWebsocketAdapter(MilkyBaseAdapter):
             try:
                 data = decode(msg.data)
             except Exception as e:  # pragma: no cover - defensive
-                logger.error(f"Failed to decode milky event: {e}")
+                logger.error(f"Failed to decode milky event: {e!r}")
                 continue
             if not isinstance(data, dict):
                 continue

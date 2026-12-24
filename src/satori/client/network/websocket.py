@@ -202,7 +202,7 @@ class WsNetwork(BaseNetwork[WebsocketsInfo]):
                     logger.info(f"{self.id} Reconnecting...")
                     continue
             except Exception as e:
-                logger.error(f"{self.id} Error while connecting: {e}")
+                logger.error(f"{self.id} Error while connecting: {e!r}")
                 await self._mark_accounts(LoginStatus.RECONNECT)
                 if not await policy.sleep():
                     logger.error(f"{self.id} Reconnect attempts exhausted, marking accounts offline")

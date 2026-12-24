@@ -7,7 +7,6 @@ import re
 import secrets
 import signal
 import threading
-import traceback
 import urllib.parse
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
@@ -107,7 +106,7 @@ async def _request_handler(
         logger.warning(ae)
         return Response(status_code=ae.CODE, content=repr(ae))
     except Exception as e:
-        logger.error(e)
+        logger.exception(e)
         return Response(status_code=500, content=repr(e))
     if isinstance(res, ModelBase):
         return JSONResponse(content=res.dump())
@@ -252,8 +251,7 @@ class Server(Service, RouterMixin):
                 if isinstance(result, (WebSocketDisconnect, RuntimeError)):
                     logger.warning(f"Connection {id(conn):x} closed: {result}")
                 else:
-                    traceback.print_exception(type(result), result, result.__traceback__)
-                    logger.error(result)
+                    logger.opt(exception=result).error(result)
                 await conn.connection_closed()
                 if conn in self.connections:
                     self.connections.remove(conn)
@@ -271,8 +269,7 @@ class Server(Service, RouterMixin):
                 ) as resp:
                     resp.raise_for_status()
             except Exception as e:
-                traceback.print_exception(type(e), e, e.__traceback__)
-                logger.error(e)
+                logger.exception(e)
 
     async def websocket_server_handler(self, ws: WebSocket):
         await ws.accept()
@@ -375,7 +372,7 @@ class Server(Service, RouterMixin):
         except TypeError as e400:
             return Response(status_code=400, content=str(e400))
         except Exception as e:
-            logger.error(repr(e))
+            logger.exception(e)
             return Response(status_code=500, content=repr(e))
 
     async def fetch_proxy(self, url: str, request: StarletteRequest | None = None):

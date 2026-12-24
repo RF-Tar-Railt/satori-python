@@ -281,10 +281,7 @@ class QQBotWebsocketAdapter(BaseAdapter[QQBotWebsocketConfig]):
             assert payload.opcode == Opcode.HELLO, f"Received unexpected payload: {payload!r}"
             return payload.data["heartbeat_interval"]
         except Exception as e:
-            logger.error(
-                "Error while receiving server hello event",
-                e,
-            )
+            logger.opt(exception=e).error("Error while receiving server hello event")
 
     async def _authenticate(self, shard: tuple[int, int]):
         """鉴权连接"""
@@ -317,7 +314,7 @@ class QQBotWebsocketAdapter(BaseAdapter[QQBotWebsocketConfig]):
         try:
             await self.send(asdict(payload), shard)
         except Exception as e:
-            logger.error(f"Error while sending {payload.opcode.name.title()} event: {e}")
+            logger.error(f"Error while sending {payload.opcode.name.title()} event: {e!r}")
             return False
 
         if not self.session_id:
@@ -535,7 +532,7 @@ class QQBotWebsocketAdapter(BaseAdapter[QQBotWebsocketConfig]):
             try:
                 conn = await ctx.__aenter__()
             except Exception as e:
-                logger.error(f"{self} Websocket client connection failed: {e}")
+                logger.error(f"{self} Websocket client connection failed: {e!r}")
                 with suppress(AttributeError):
                     await ctx.__aexit__(None, None, None)
                 if not await policy.sleep():

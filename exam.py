@@ -46,6 +46,7 @@ message = Message(forward=True)(
     Message()(Author(id="123456789"), "World!"),
 )
 print(message)
+print(transform(parse(str(message))))
 
 from satori import E
 

@@ -80,7 +80,7 @@ class MilkySSEAdapter(MilkyBaseAdapter):
             except aiohttp.ClientError as e:
                 logger.error(f"Milky SSE adapter connection error: {e}")
             except Exception as e:
-                logger.error(f"Milky SSE adapter unexpected error: {e}")
+                logger.error(f"Milky SSE adapter unexpected error: {e!r}")
 
             if (
                 connected_at is not None

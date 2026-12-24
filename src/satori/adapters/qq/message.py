@@ -447,7 +447,7 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
             resp = await self.net.call_api("post", endpoint, req)
             return resp
         except Exception as e:
-            logger.error(f"Failed to upload file to {self.channel_id}: {url}\nError: {e}")
+            logger.error(f"Failed to upload file to {self.channel_id}: {url}\nError: {e!r}")
             return None
 
     async def _send_file_chunked(self, raw: bytes, file_type: int, filename: str | None = None):
