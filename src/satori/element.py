@@ -16,7 +16,9 @@ from .utils import decode
 TE = TypeVar("TE", bound="Element")
 
 
-def conv_bool(v: str) -> bool:
+def conv_bool(v: str | bool) -> bool:
+    if isinstance(v, bool):
+        return v
     if v.lower() not in {"true", "false"}:
         raise ValueError(v)
     return v.lower() == "true"
