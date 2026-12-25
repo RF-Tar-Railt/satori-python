@@ -17,7 +17,9 @@ from .utils import decode
 TE = TypeVar("TE", bound="Element")
 
 
-def conv_bool(v: str | bool) -> bool:
+def conv_bool(v: str | bool | None) -> bool | None:
+    if v is None:
+        return None
     if isinstance(v, bool):
         return v
     if v.lower() not in {"true", "false"}:
@@ -27,7 +29,7 @@ def conv_bool(v: str | bool) -> bool:
 
 @dataclass(repr=False, slots=True)
 class Element:
-    _attrs: dict[str, Any] = field(init=False, default_factory=dict)
+    _extra_attrs: dict[str, Any] = field(init=False, default_factory=dict)
     _children: list["Element"] = field(init=False, default_factory=list)
 
     __names__: ClassVar[tuple[str, ...]]
@@ -35,9 +37,9 @@ class Element:
     __convert_fields__: ClassVar[dict[str, Literal[True] | Callable[[str], Any]]]
     __unpack_names__: ClassVar[frozenset[str]]
 
-    def __post_init__(self):
-        self._attrs = {k: getattr(self, k) for k in self.__unpack_names__}
-        self._attrs = {k: v for k, v in self._attrs.items() if v is not None}
+    @property
+    def _attrs(self):
+        return {k: object.__getattribute__(self, k) for k in self.__unpack_names__} | self._extra_attrs
 
     def __init_subclass__(cls, **kwargs):
         convert_fields = {}
@@ -77,23 +79,22 @@ class Element:
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
-        data = {}
-        args = {}
         convert_fields = cls.__convert_fields__
         names = cls.__unpack_names__
-        for k, v in attrs.items():
-            if k not in convert_fields:
-                data[k] = v
-                continue
+        args = {}
+        extra_args = {k: v for k, v in attrs.items() if k not in convert_fields}
+        keys = set(convert_fields.keys()) & set(attrs.keys())
+        for k in keys:
+            v = attrs[k]
             convert = convert_fields[k]
-            if convert is True:
-                data[k] = v
-            else:
-                data[k] = convert(v)
+            if convert is not True:
+                v = convert(v)
             if k in names:
-                args[k] = data[k]
+                args[k] = v
+            else:
+                extra_args[k] = v
         obj = cls(**args)  # type: ignore
-        obj._attrs.update(data)
+        obj._extra_attrs = extra_args
         return obj
 
     @property
@@ -115,11 +116,11 @@ class Element:
                 return f" no-{key}"
             return f' {key}="{escape(str(value), True)}"'
 
-        return "".join(_attr(k, v) for k, v in self._attrs.items())
+        return "".join(
+            [_attr(k, object.__getattribute__(self, k)) for k in self.__unpack_names__]
+        ) + ("".join([_attr(k, v) for k, v in self._extra_attrs.items()]) if self._extra_attrs else "")
 
     def dumps(self, strip: bool = False) -> str:
-        # if self.__element_type__ == "text" and "text" in self._attrs:
-        #     return self._attrs["text"] if strip else escape(self._attrs["text"])
         inner = "".join(c.dumps(strip) for c in self._children)
         if strip:
             return inner
@@ -148,7 +149,7 @@ class Element:
         return self._attrs[key]
 
     def raw(self) -> RawElement:
-        return RawElement(self.tag, self._attrs, [c.raw() for c in self._children])
+        return RawElement(self.__element_type__, self._attrs, [c.raw() for c in self._children])
 
 
 @dataclass(repr=False, slots=True)
@@ -180,7 +181,7 @@ class At(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs.get("id"), attrs.get("name"), attrs.get("role"), attrs.get("type"))
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name", "role", "type"}}
         return obj
 
     @staticmethod
@@ -205,7 +206,7 @@ class Emoji(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["id"], attrs.get("name"))
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name"}}
         return obj
 
     def to_model(self):
@@ -224,7 +225,7 @@ class Sharp(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["id"], attrs.get("name"))
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name"}}
         return obj
 
 
@@ -237,7 +238,7 @@ class Link(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["href"])
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k != "href"}
         return obj
 
     def __post_call__(self):
@@ -373,11 +374,11 @@ class Style(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls()
-        obj._attrs.update(attrs)
+        obj._extra_attrs = attrs
         return obj
 
     def __init__(self, *text: "str | Text | Style"):
-        self._attrs = {}
+        self._extra_attrs = {}
         self._children = []
         self.__call__(*text)
 
@@ -509,8 +510,8 @@ class Message(Element):
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
-        obj = cls(attrs.get("id"), conv_bool(attrs["forward"]) if "forward" in attrs else None)
-        obj._attrs.update(attrs)
+        obj = cls(attrs.get("id"), conv_bool(attrs.get("forward")))
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "forward"}}
         return obj
 
     def __init__(
@@ -519,14 +520,10 @@ class Message(Element):
         forward: bool | None = None,
         content: Sequence[str | Element] | None = None,
     ):
-        self._attrs = {}
+        self._extra_attrs = {}
         self._children = []
         self.id = id
-        if id is not None:
-            self._attrs["id"] = id
         self.forward = forward
-        if forward is not None:
-            self._attrs["forward"] = forward
         self.__call__(*content or [])
 
 
@@ -551,7 +548,7 @@ class Author(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["id"], attrs.get("name"), attrs.get("avatar"))
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name", "avatar"}}
         return obj
 
 
@@ -568,7 +565,7 @@ class Button(Element):
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["type"], attrs.get("id"), attrs.get("href"), attrs.get("text"), attrs.get("theme"))
-        obj._attrs.update(attrs)
+        obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"type", "id", "href", "text", "theme"}}
         return obj
 
     @classmethod
@@ -619,7 +616,7 @@ class Custom(Element):
         children: Sequence[str | Element] | None = None,
     ):
         self._type = type
-        self._attrs = attrs or {}
+        self._extra_attrs = attrs or {}
         self._children = [Text(i) if isinstance(i, str) else i for i in (children or [])]
 
     @property
@@ -628,18 +625,25 @@ class Custom(Element):
         return self._type
 
     def __repr__(self) -> str:
-        if not self._attrs:
-            self._attrs = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
-        args = {**self._attrs}
         elem = (
             f"{self.__class__.__name__}({self._type!r}"
             + ", {"
-            + ", ".join(f"{k!r}: {v!r}" for k, v in args.items())
+            + ", ".join(f"{k!r}: {v!r}" for k, v in self._extra_attrs.items())
             + "}"
         )
         if self._children:
             elem += ", [" + ", ".join(repr(i) for i in self._children) + "]"
         return elem + ")"
+
+    @override
+    def dumps(self, strip: bool = False):
+        inner = "".join(c.dumps(strip) for c in self._children)
+        if strip:
+            return inner
+        attrs = self.attributes()
+        if not self._children:
+            return f"<{self._type}{attrs}/>"
+        return f"<{self._type}{attrs}>{inner}</{self._type}>"
 
 
 @dataclass(repr=False, slots=True)
@@ -673,15 +677,11 @@ def _hook_init(cls):
             "__dataclass_builtins_object__": object,
         }
     )
-    body_lines = ["self._children=[]", "self._attrs={}"]
+    body_lines = ["self._children=[]","self._extra_attrs={}"]
     for f in all_init_fields[2:]:
         line = dataclasses._field_init(f, False, locals, self_name, True)  # type: ignore
         if line:
             body_lines.append(line)
-            body_lines.append(f"if {f.name} is not None: self._attrs[{f.name!r}] = {f.name}")
-    if not body_lines:
-        body_lines = ["pass"]
-
     _init_params = [dataclasses._init_param(f) for f in std_init_fields]  # type: ignore
     fn = dataclasses._create_fn(  # type: ignore
         "__init__", [self_name] + _init_params, body_lines, locals=locals, globals=globals(), return_type=None
@@ -748,7 +748,7 @@ ELEMENT_TYPE_MAP = {**COMMON_TYPE_MAP, **STYLE_TYPE_MAP}
 
 
 def transform(elements: list[RawElement]) -> list[Element]:
-    msg = []
+    msg: list[Element] = []
     for elem in elements:
         tag = elem.tag()
         if tag in ELEMENT_TYPE_MAP:

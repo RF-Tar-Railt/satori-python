@@ -246,7 +246,7 @@ class OneBot11MessageEncoder:
                     type_ = "image"
                 _data = {
                     "cache": 1 if "cache" in attrs and attrs["cache"] else 0,
-                    "file": attrs.get("src") or attrs.get("url"),
+                    "file": str(attrs.get("src") or attrs.get("url")),
                     "summary": attrs.get("summary")
                     or attrs.get("onebot:summary")
                     or attrs.get("title")
@@ -321,7 +321,7 @@ class OneBot11MessageEncoder:
 
 
 async def _decode(content: list[MessageSegment], net: OneBotNetwork) -> list[Element]:
-    result = []
+    result: list[Element] = []
     for seg in content:
         seg_type = seg["type"]
         seg_data = seg["data"]

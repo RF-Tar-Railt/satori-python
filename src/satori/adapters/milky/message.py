@@ -217,7 +217,7 @@ class MilkyMessageEncoder:
                     if "id" in attrs:
                         payload["id"] = int(attrs["id"])
                     if "user_id" in attrs:
-                        payload["id"] = int(attrs.get("user_id", attrs["userId"]))
+                        payload["id"] = int(attrs.get("user_id") or attrs["userId"])
                     if "time" in attrs:
                         payload["time"] = int(attrs["time"])
                     self.stack[0].author.update(payload)
@@ -491,7 +491,7 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                                 pass
                         if response:
                             origin = await decode_message(net, response["message"])
-                            content = []
+                            content: list[Element] = []
                             if origin.user:
                                 content.append(
                                     E.author(
@@ -518,7 +518,7 @@ async def _decode_reply(net: MilkyNetwork, payload: dict, data: dict, message_se
     if all(k in data for k in ("sender_id", "time", "segments")) and data["segments"]:
         user = User(str(data["sender_id"]), data.get("sender_name"), avatar=user_avatar(data["sender_id"]))
         elements = await _decode_segments(net, payload, data["segments"])
-        content = []
+        content: list[Element] = []
         if user:
             content.append(E.author(user.id, user.name, user.avatar))
         content.extend(elements)
@@ -538,7 +538,7 @@ async def _decode_reply(net: MilkyNetwork, payload: dict, data: dict, message_se
     if not response or "message" not in response:
         return None
     quoted = await decode_message(net, response["message"])
-    content = []
+    content: list[Element] = []
     if quoted.user:
         content.append(E.author(quoted.user.id, quoted.user.name, quoted.user.avatar))
     content.extend(quoted.message)

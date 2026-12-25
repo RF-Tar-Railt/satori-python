@@ -115,10 +115,10 @@ async def group_message_create(login, guild_login, net, payload: Payload):
             for at in ats:
                 mention = mentions.get(at.id)
                 if mention:
-                    at.name = at._attrs["name"] = mention.get("member_nickname") or mention.get("username") or at.name
-                    at._attrs.update(mention)
+                    at.name = mention.get("member_nickname") or mention.get("username") or at.name
+                    at._extra_attrs.update(mention)
                     if mention.get("is_you", False):
-                        at.id = at._attrs["id"] = login.id
+                        at.id = login.id
     scene = raw["message_scene"]
     ext = {k: v for k, _, v in (i.partition("=") for i in scene["ext"])}
     msg_idx = ext.get("msg_idx")
