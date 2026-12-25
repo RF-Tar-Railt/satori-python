@@ -1,6 +1,6 @@
 includes = ["src/satori/adapters/wxclaw"]
 raw-dependencies = [
-    "satori-python-server<1.4.0,>=1.3.7",
+    "satori-python-server<1.4.0,>=1.3.12",
     "cryptography>=46.0.4",
 ]
 

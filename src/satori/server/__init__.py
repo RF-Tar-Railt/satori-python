@@ -121,7 +121,6 @@ INTERNAL_URL_PAT = re.compile("internal:(?P<platform>[^/]+)/(?P<self_id>[^/]+)/(
 class Server(Service, RouterMixin):
     id = "satori-python.server"
     required: set[str] = {"asgi.service/uvicorn"}
-    stages: set[str] = {"preparing", "blocking", "cleanup"}
 
     version: str
     providers: list[Provider]
@@ -215,6 +214,10 @@ class Server(Service, RouterMixin):
             return endpoint
 
         return wrapper
+
+    @property
+    def stages(self):
+        return {"preparing", "blocking", "cleanup"}
 
     @property
     def url_base(self):

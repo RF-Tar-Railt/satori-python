@@ -64,7 +64,7 @@ Render: TypeAlias = Callable[[dict, list["Element"], S], T]
 Visitor: TypeAlias = Callable[["Element", S], T]
 
 
-def make_element(content: Union[str, bool, int, float, "Element"]) -> Optional["Element"]:
+def make_element(content: Union[str, bool, int, float, "Element", None]) -> Optional["Element"]:
     if isinstance(content, Element):
         return content
     if isinstance(content, (bool, int, float)):
