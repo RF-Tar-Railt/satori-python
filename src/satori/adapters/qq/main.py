@@ -287,9 +287,6 @@ class QQBotWebhookAdapter(BaseAdapter[QQBotWebhookConfig]):
             self.session = None
             await self._handle_disconnect()
 
-    def proxy_urls(self) -> list[str]:
-        return []
-
     async def handle_internal(self, request: Request, path: str) -> Response:
         if path.startswith("_api"):
             data = await request.origin.json()
@@ -402,7 +399,7 @@ class QQBotWebhookAdapter(BaseAdapter[QQBotWebhookConfig]):
         header = request.headers
         data = decode(await request.body())
         payload = Payload(**data)
-        app_id = str(header["X-Bot-Appid"])
+        app_id = header["X-Bot-Appid"]
         if app_id not in self.accesses:
             logger.error(f"Unauthorized bot id: {app_id}")
             return JSONResponse({"error": "unauthorized"}, status_code=401)

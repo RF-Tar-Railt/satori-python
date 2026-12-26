@@ -229,8 +229,7 @@ def apply(adapter: Adapter, net_getter: Callable[[str], OneBotNetwork], login_ge
 
     @adapter.route(Api.USER_CHANNEL_CREATE)
     async def user_channel_create(request: Request[UserChannelCreateParam]):
-        user_id = str(request.params["user_id"])
-        return Channel(f"private:{user_id}", ChannelType.DIRECT)
+        return Channel(f"private:{request.params['user_id']}", ChannelType.DIRECT)
 
     @adapter.route(Api.CHANNEL_LIST)
     async def channel_list(request: Request[ChannelListParam]):

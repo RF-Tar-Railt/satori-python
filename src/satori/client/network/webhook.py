@@ -19,12 +19,7 @@ from .util import validate_response
 
 class WebhookNetwork(BaseNetwork[WebhookInfo]):
     required: set[str] = set()
-    stages: set[str] = {"preparing", "blocking", "cleanup"}
     wsgi: web.Application | None = None
-
-    @property
-    def id(self):
-        return f"satori/net/wh/{self.config.identity}#{id(self):x}"
 
     async def handle_request(self, req: web.Request):
         header = req.headers

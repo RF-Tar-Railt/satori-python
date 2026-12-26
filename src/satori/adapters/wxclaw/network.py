@@ -213,7 +213,7 @@ class WxClawNetwork:
             {
                 "ilink_user_id": to_user_id,
                 "typing_ticket": typing_ticket,
-                "status": int(status),
+                "status": status,
                 "base_info": self.base_info(),
             },
             label="sendTyping",

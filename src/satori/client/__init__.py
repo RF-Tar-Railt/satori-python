@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 from creart import it
 from graia.amnesia.builtins.aiohttp import AiohttpClientService
 from launart import Launart, Service, any_completed
+from launart.status import Phase
 from loguru import logger
 
 from satori import event as events
@@ -62,12 +63,15 @@ def get_app() -> App:
 class App(Service):
     id = "satori-python.client"
     required: set[str] = {"http.client/aiohttp"}
-    stages: set[str] = {"preparing", "blocking", "cleanup"}
 
     accounts: dict[str, Account]
     connections: list[BaseNetwork]
     event_callbacks: list[Callable[[Account, Event], Awaitable[Any]]]
     lifecycle_callbacks: list[Callable[[Account, LoginStatus], Awaitable[Any]]]
+
+    @property
+    def stages(self) -> set[Phase]:
+        return {"preparing", "blocking", "cleanup"}
 
     @classmethod
     def register_config(cls, tc: type[TConfig], tn: type[BaseNetwork[TConfig]]):

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from satori import Api
+from satori.exception import MethodNotAllowedException
 from satori.model import Channel, ChannelType, Login, PageDequeResult, PageResult
 from satori.server import Adapter, Request
 from satori.server.route import (
@@ -224,12 +225,15 @@ def apply(
     @adapter.route(Api.GUILD_MEMBER_ROLE_SET)
     async def guild_member_role_set(request: Request[GuildMemberRoleParam]):
         net = net_getter(request.self_id)
+        if request.params["role_id"] == "owner":
+            raise MethodNotAllowedException("Cannot set role to owner")
+        set_admin = request.params["role_id"] == "admin"
         await net.call_api(
-            "set_group_member_admin ",
+            "set_group_member_admin",
             {
                 "group_id": int(request.params["guild_id"]),
                 "user_id": int(request.params["user_id"]),
-                "is_set": request.params["role_id"] == "admin",
+                "is_set": set_admin,
             },
         )
         return
@@ -237,12 +241,14 @@ def apply(
     @adapter.route(Api.GUILD_MEMBER_ROLE_UNSET)
     async def guild_member_role_unset(request: Request[GuildMemberRoleParam]):
         net = net_getter(request.self_id)
+        if request.params["role_id"] in ("owner", "member"):
+            raise MethodNotAllowedException(f"Cannot unset role {request.params['role_id']}")
         await net.call_api(
-            "set_group_member_admin ",
+            "set_group_member_admin",
             {
                 "group_id": int(request.params["guild_id"]),
                 "user_id": int(request.params["user_id"]),
-                "is_set": request.params["role_id"] != "admin",
+                "is_set": False,
             },
         )
         return
