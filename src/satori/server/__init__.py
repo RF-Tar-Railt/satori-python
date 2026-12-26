@@ -10,6 +10,7 @@ import threading
 import urllib.parse
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
+from functools import wraps
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -117,6 +118,23 @@ async def _request_handler(
 
 
 INTERNAL_URL_PAT = re.compile("internal:(?P<platform>[^/]+)/(?P<self_id>[^/]+)/(?P<path>.+)")
+
+
+def require_auth(endpoint):
+    @wraps(endpoint)
+    async def wrapper(self: Server, request):
+        bearer = request.headers.get("Authorization")
+
+        if self.token:
+            if not bearer or not bearer.startswith("Bearer "):
+                return Response(status_code=401, content="Missing or invalid Authorization header")
+            token = bearer[7:]  # Remove "Bearer " prefix
+            if token != self.token:
+                return Response(status_code=401, content="Invalid token")
+
+        return await endpoint(self, request)
+
+    return wrapper
 
 
 class Server(Service, RouterMixin):
@@ -280,13 +298,13 @@ class Server(Service, RouterMixin):
         connection = WebsocketConnection(ws)
         identity = decode(await ws.receive_text())
         if not isinstance(identity, dict) or identity.get("op") != Opcode.IDENTIFY:
-            return await ws.close(code=3000, reason="Unauthorized")
+            return await ws.close(code=4000, reason="invalid message")
         body = identity["body"]
         token = identity["body"].get("token")
         logins = []
         proxy_urls = []
         if token != self.token:
-            return await ws.close(code=3000, reason="Unauthorized")
+            return await ws.close(code=4004, reason="invalid token")
         for provider in self.providers:
             logins.extend(await provider.get_logins())
             proxy_urls.extend(provider.proxy_urls())
@@ -319,6 +337,7 @@ class Server(Service, RouterMixin):
             close_task.cancel()
             self.connections.remove(connection)
 
+    @require_auth
     async def http_server_handler(self, request: StarletteRequest):
         if not self._adapters and not self.routes:
             return Response(status_code=404, content=request.path_params["method"])
@@ -354,6 +373,7 @@ class Server(Service, RouterMixin):
             status_code=404, content=f"Action {action!r} is not supported in current platform {platform!r}."
         )
 
+    @require_auth
     async def proxy_url_handler(self, request: StarletteRequest):
         url = request.path_params["internal_url"]
         try:
@@ -441,6 +461,7 @@ class Server(Service, RouterMixin):
             loop.call_later(600, file.unlink, True)
         return res
 
+    @require_auth
     async def meta_get_handler(self, request: StarletteRequest):
         logins = []
         proxy_urls = []
@@ -449,6 +470,7 @@ class Server(Service, RouterMixin):
             proxy_urls.extend(provider.proxy_urls())
         return JSONResponse(content=Meta(logins=logins, proxy_urls=proxy_urls).dump())
 
+    @require_auth
     async def webhook_create_handler(self, request: StarletteRequest):
         body = await request.json()
         url = body["url"]
@@ -469,6 +491,7 @@ class Server(Service, RouterMixin):
             resp.raise_for_status()
         return Response()
 
+    @require_auth
     async def webhook_delete_handler(self, request: StarletteRequest):
         body = await request.json()
         url = body["url"]
