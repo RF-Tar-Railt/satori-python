@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from satori import Api
+from satori.exception import MethodNotAllowedException
 from satori.model import Channel, ChannelType, Login, PageDequeResult, PageResult
 from satori.server import Adapter, Request
 from satori.server.route import (
@@ -27,7 +28,6 @@ from satori.server.route import (
     UserChannelCreateParam,
     UserOpParam,
 )
-from satori.exception import MethodNotAllowedException
 
 from .message import MilkyMessageEncoder, decode_message
 from .utils import (

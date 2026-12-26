@@ -22,6 +22,7 @@ from graia.amnesia.builtins.aiohttp import AiohttpClientService
 from graia.amnesia.builtins.asgi import asgitypes
 from graia.amnesia.builtins.asgi.uvicorn import UvicornASGIService, UvicornOptions
 from launart import Launart, Service, any_completed
+from launart.status import Phase
 from loguru import logger
 from starlette.applications import Starlette
 from starlette.datastructures import FormData as FormData
@@ -173,7 +174,7 @@ class Server(Service, RouterMixin):
 
     def replace_app(self, app: ASGIApp | asgitypes.ASGI3Application):
         """替换当前的 Starlette 应用"""
-        self.app = app
+        self.app = app  # type: ignore
 
     def asgi_route(
         self,
@@ -216,7 +217,7 @@ class Server(Service, RouterMixin):
         return wrapper
 
     @property
-    def stages(self):
+    def stages(self) -> set[Phase]:
         return {"preparing", "blocking", "cleanup"}
 
     @property

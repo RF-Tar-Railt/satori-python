@@ -20,11 +20,6 @@ from .base import BaseNetwork
 
 class WsNetwork(BaseNetwork[WebsocketsInfo]):
     required: set[str] = set()
-    stages: set[str] = {"preparing", "blocking", "cleanup"}
-
-    @property
-    def id(self):
-        return f"satori/net/ws/{self.config.identity}#{id(self):x}"
 
     connection: aiohttp.ClientWebSocketResponse | None = None
 

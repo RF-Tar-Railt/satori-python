@@ -2,7 +2,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Any, Literal, Optional, TypeAlias, TypedDict, TypeVar, Union, cast
+from typing import Any, Literal, TypeAlias, TypedDict, TypeVar, Union, cast
 
 T = TypeVar("T")
 
@@ -64,7 +64,7 @@ Render: TypeAlias = Callable[[dict, list["Element"], S], T]
 Visitor: TypeAlias = Callable[["Element", S], T]
 
 
-def make_element(content: Union[str, bool, int, float, "Element", None]) -> Optional["Element"]:
+def make_element(content: Union[str, bool, int, float, "Element", None]) -> "Element | None":
     if isinstance(content, Element):
         return content
     if isinstance(content, (bool, int, float)):
@@ -73,6 +73,7 @@ def make_element(content: Union[str, bool, int, float, "Element", None]) -> Opti
         return Element.parse(type="text", attrs={"text": content})
     if content is not None:
         raise ValueError(f"Invalid content: {content!r}")
+    return None
 
 
 def make_elements(content: Fragment) -> list["Element"]:

@@ -35,6 +35,8 @@ class Api(Protocol):
     api_base: URL
 
 class ApiInfo(Api):
+    api_base: URL
+
     def __init__(
         self,
         host: str = "localhost",
@@ -43,8 +45,7 @@ class ApiInfo(Api):
         token: str | None = None,
         secure: bool = False,
         timeout: float | None = None,
-    ):
-        self.api_base: URL = ...
+    ): ...
 
 class Account(Generic[TP]):
     adapter: str

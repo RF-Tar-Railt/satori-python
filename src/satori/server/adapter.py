@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 from launart import Service
@@ -48,15 +49,12 @@ class Adapter(Service, RouterMixin, Generic[T]):
 
     def __init__(self):
         super().__init__()
+        self.id = f"satori-python.adapter.{self.get_platform()}#{id(self)}"
         self.routes = {}
-
-    @property
-    def id(self):
-        return f"satori-python.adapter.{self.get_platform()}#{id(self)}"
 
     def ensure_server(self, server: "Server"):
         self.server = server
 
-    def get_routes(self) -> list[BaseRoute]:
+    def get_routes(self) -> Sequence[BaseRoute]:
         """return extra routes that will mount to the server root"""
         return []

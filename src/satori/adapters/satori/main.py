@@ -40,10 +40,6 @@ class SatoriAdapter(BaseAdapter[SatoriAdapterConfig]):
             self.routes.pop(Api.UPLOAD_CREATE.value, None)
 
     @property
-    def id(self):
-        return f"satori-python.adapter.satori#{id(self)}"
-
-    @property
     def account(self):
         return next(iter(self.app.accounts.values()), None)
 

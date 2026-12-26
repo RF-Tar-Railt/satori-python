@@ -4,6 +4,7 @@ import asyncio
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 from launart import Service
+from launart.status import Phase
 
 from ..config import Config as Config
 
@@ -25,6 +26,7 @@ class BaseNetwork(Generic[TConfig], Service):
         self.close_signal = asyncio.Event()
         self.sequence = -1
         self.proxy_urls = []
+        self.id = f"satori/net/{self.config.identity}#{id(self):x}"
 
     async def wait_for_available(self): ...
 
@@ -33,3 +35,7 @@ class BaseNetwork(Generic[TConfig], Service):
 
     async def connection_closed(self):
         self.close_signal.set()
+
+    @property
+    def stages(self) -> set[Phase]:
+        return {"preparing", "blocking", "cleanup"}
