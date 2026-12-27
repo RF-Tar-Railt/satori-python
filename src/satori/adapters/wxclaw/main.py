@@ -109,9 +109,6 @@ class WxClawAdapter(BaseAdapter[WxClawConfig]):
     def stages(self) -> set[Phase]:
         return {"preparing", "blocking", "cleanup"}
 
-    def proxy_urls(self) -> list[str]:
-        return []
-
     async def handle_internal(self, request: Request, path: str) -> Response:
         network = self.networks.get(request.self_id)
         if network is None:

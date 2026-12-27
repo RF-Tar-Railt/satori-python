@@ -37,10 +37,6 @@ class ConsoleAdapter(BaseAdapter[ConsoleConfig]):
         self.app.backend.set_adapter(self)
         apply(self)
 
-    @property
-    def id(self):
-        return f"satori-python.adapter.console#{id(self)}"
-
     def get_platform(self) -> str:
         return "console"
 

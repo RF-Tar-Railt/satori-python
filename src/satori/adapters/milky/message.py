@@ -230,24 +230,6 @@ class MilkyMessageEncoder:
         if not self.segments:
             return
 
-        while True:
-            first = self.segments[0]
-            if first["type"] != "text":
-                break
-            first["data"]["text"] = first["data"]["text"].lstrip()
-            if first["data"]["text"]:
-                break
-            self.segments.pop(0)
-
-        while True:
-            last = self.segments[-1]
-            if last["type"] != "text":
-                break
-            last["data"]["text"] = last["data"]["text"].rstrip()
-            if last["data"]["text"]:
-                break
-            self.segments.pop()
-
         scene, peer_id = get_scene_and_peer(self.channel_id)
         slot = self.stack[0]
         type_, author = slot.type, slot.author

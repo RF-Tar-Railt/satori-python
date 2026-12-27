@@ -186,9 +186,6 @@ class QQBotWebsocketAdapter(BaseAdapter[QQBotWebsocketConfig]):
     def stages(self) -> set[Phase]:
         return {"preparing", "blocking", "cleanup"}
 
-    def proxy_urls(self) -> list[str]:
-        return []
-
     async def handle_internal(self, request: Request, path: str) -> Response:
         if path.startswith("_api"):
             data = await request.origin.json()

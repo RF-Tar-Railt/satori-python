@@ -116,9 +116,9 @@ class Element:
                 return f" no-{key}"
             return f' {key}="{escape(str(value), True)}"'
 
-        return "".join(
-            [_attr(k, object.__getattribute__(self, k)) for k in self.__unpack_names__]
-        ) + ("".join([_attr(k, v) for k, v in self._extra_attrs.items()]) if self._extra_attrs else "")
+        return "".join([_attr(k, object.__getattribute__(self, k)) for k in self.__unpack_names__]) + (
+            "".join([_attr(k, v) for k, v in self._extra_attrs.items()]) if self._extra_attrs else ""
+        )
 
     def dumps(self, strip: bool = False) -> str:
         inner = "".join(c.dumps(strip) for c in self._children)
@@ -677,7 +677,7 @@ def _hook_init(cls):
             "__dataclass_builtins_object__": object,
         }
     )
-    body_lines = ["self._children=[]","self._extra_attrs={}"]
+    body_lines = ["self._children=[]", "self._extra_attrs={}"]
     for f in all_init_fields[2:]:
         line = dataclasses._field_init(f, False, locals, self_name, True)  # type: ignore
         if line:

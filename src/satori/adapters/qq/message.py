@@ -572,7 +572,7 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
                     self._append_content("[")
                     await self.render(children)
                     self._append_content(f"]({attrs['href']})")
-            case "img" | "image" | "file":
+            case "img" | "image":
                 if attrs.get("src") or attrs.get("url"):
                     if self.use_markdown:
                         alt = attrs.get("title") or attrs.get("name") or attrs.get("alt") or ""
@@ -584,12 +584,7 @@ class QQGroupMessageEncoder(QQBotMessageEncoder):
                         await self.flush()
                         if data := (await self.send_file(type_, attrs)):
                             self.attachment = data
-            case "file":
-                if attrs.get("src") or attrs.get("url"):
-                    await self.flush()
-                    if data := (await self.send_file(type_, attrs)):
-                        self.attachment = data
-            case "video" | "audio":
+            case "video" | "audio" | "file":
                 if attrs.get("src") or attrs.get("url"):
                     await self.flush()
                     if data := (await self.send_file(type_, attrs)):

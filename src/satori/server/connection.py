@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from loguru import logger
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -28,6 +29,11 @@ class WebsocketConnection:
                 if not isinstance(msg, dict) or msg.get("op") != Opcode.PING:
                     continue
                 await self.connection.send_text(encode({"op": Opcode.PONG}))
+            except json.JSONDecodeError:
+                logger.warning(f"Connection {id(self):x} received invalid JSON, closing connection.")
+                await self.connection.close(code=4000, reason="invalid message")
+                await self.connection_closed()
+                break
             except asyncio.TimeoutError:
                 logger.warning(f"Connection {id(self):x} heartbeat timeout, closing connection.")
                 await self.connection.close()
