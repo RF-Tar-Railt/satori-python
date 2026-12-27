@@ -91,24 +91,6 @@ class OneBot11MessageEncoder:
         if not self.children:
             return
 
-        while True:
-            first = self.children[0]
-            if first["type"] != "text":
-                break
-            first["data"]["text"] = first["data"]["text"].lstrip()
-            if first["data"]["text"]:
-                break
-            self.children.pop(0)
-
-        while True:
-            last = self.children[-1]
-            if last["type"] != "text":
-                break
-            last["data"]["text"] = last["data"]["text"].rstrip()
-            if last["data"]["text"]:
-                break
-            self.children.pop()
-
         slot = self.stack[0]
         type_, author = slot.type, slot.author
         if not self.children and "messageId" not in author:
