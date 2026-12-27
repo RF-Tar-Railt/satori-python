@@ -13,14 +13,24 @@ def escape(text: str, inline: bool = False) -> str:
 
 
 uc_escape_pat1 = re.compile(r"&#(\d+);")
-uc_escape_pat2 = re.compile(r"&#x([0-9a-f]+);")
-uc_escape_pat3 = re.compile(r"&(amp|#38|#x26);")
+uc_escape_pat2 = re.compile(r"&#x([0-9a-f]+);", re.IGNORECASE)
+uc_escape_pat3 = re.compile(r"&(amp|#0*38|#x0*26);", re.IGNORECASE)
+
+
+def _chr(val: str, base: int, raw: str) -> str:
+    s = val.lstrip("0")
+    if len(s) > 7:
+        return raw
+    cp = int(s, base) if s else 0
+    if cp == 38 or cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF:
+        return raw
+    return chr(cp)
 
 
 def unescape(text: str) -> str:
-    result = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
-    result = uc_escape_pat1.sub(lambda m: m[0] if m[1] == "38" else chr(int(m[1])), result)
-    result = uc_escape_pat2.sub(lambda m: m[0] if m[1] == "26" else chr(int(m[1], 16)), result)
+    result = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'")
+    result = uc_escape_pat1.sub(lambda m: _chr(m[1], 10, m[0]), result)
+    result = uc_escape_pat2.sub(lambda m: _chr(m[1], 16, m[0]), result)
     return uc_escape_pat3.sub("&", result)
 
 
@@ -227,6 +237,7 @@ def select(source: str | list[Element], query: str | list[list[Selector]]) -> li
         query = parse_selector(query)
     if not query:
         return []
+    query = list(query)
     adjacent: list[list[Selector]] = []
     results = []
     for index, elem in enumerate(source):
@@ -358,7 +369,7 @@ def parse_tokens(tokens: list[str | Token], context: dict | None = None) -> list
             while mat := attr_pat.search(token.extra):
                 key = mat.group(1)
                 groupdict = mat.groupdict()
-                v2 = groupdict.get("value2") or groupdict.get("value1")
+                v2 = groupdict["value2"] if groupdict["value2"] is not None else groupdict["value1"]
                 curly = groupdict.get("curly")
                 if curly and context is not None:
                     attrs[key] = interpolate(curly, context)

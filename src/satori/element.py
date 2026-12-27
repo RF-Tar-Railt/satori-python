@@ -62,7 +62,7 @@ class Element:
                 _type = typ
             if _type is bool:
                 convert_fields[name] = conv_bool
-            elif _type in (list, dict):
+            elif (get_origin(_type) or _type) in (list, dict):
                 convert_fields[name] = decode
             else:
                 convert_fields[name] = True if _type is str else _type
@@ -125,9 +125,10 @@ class Element:
         if strip:
             return inner
         attrs = self.attributes()
+        tag = self.tag
         if not self._children:
-            return f"<{self.__element_type__}{attrs}/>"
-        return f"<{self.__element_type__}{attrs}>{inner}</{self.__element_type__}>"
+            return f"<{tag}{attrs}/>"
+        return f"<{tag}{attrs}>{inner}</{tag}>"
 
     def __str__(self) -> str:
         return self.dumps()
@@ -149,7 +150,7 @@ class Element:
         return self._attrs[key]
 
     def raw(self) -> RawElement:
-        return RawElement(self.__element_type__, self._attrs, [c.raw() for c in self._children])
+        return RawElement(self.tag, self._attrs, [c.raw() for c in self._children])
 
 
 @dataclass(repr=False, slots=True)
@@ -265,7 +266,7 @@ class Resource(Element):
     cache: bool | None = None
     timeout: int | None = None
 
-    __names__ = ("src", "title")
+    __names__ = ("src", "title", "cache", "timeout")
 
     @classmethod
     def of(
@@ -306,7 +307,7 @@ class Resource(Element):
             data["width"] = width
         if height is not None and cls in (Image, Video):
             data["height"] = height
-        if duration is not None and cls is Audio:
+        if duration is not None and cls in (Audio, Video):
             data["duration"] = duration
         if poster is not None and cls in (Video, Audio, File):
             data["poster"] = poster
@@ -541,13 +542,13 @@ class Quote(Message):
 class Author(Element):
     """<author> 元素用于表示消息的作者。它的子元素会被渲染为作者的名字。"""
 
-    id: str
+    id: str | None = None
     name: str | None = None
     avatar: str | None = None
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
-        obj = cls(attrs["id"], attrs.get("name"), attrs.get("avatar"))
+        obj = cls(attrs.get("id"), attrs.get("name"), attrs.get("avatar"))
         obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name", "avatar"}}
         return obj
 
@@ -581,15 +582,15 @@ class Button(Element):
         return Button("input", text=text, theme=theme)
 
     def attributes(self) -> str:
-        attr = [f' type="{escape(self.type)}"']
-        if self.type == "action":
-            attr.append(escape(f' id="{self.id}"'))
-        if self.type == "link":
-            attr.append(escape(f' href="{self.href}"'))
-        if self.type == "input":
-            attr.append(escape(f' text="{self.text}"'))
+        attr = [f' type="{escape(self.type, True)}"']
+        if self.type == "action" and self.id is not None:
+            attr.append(f' id="{escape(self.id, True)}"')
+        if self.type == "link" and self.href is not None:
+            attr.append(f' href="{escape(self.href, True)}"')
+        if self.type == "input" and self.text is not None:
+            attr.append(f' text="{escape(self.text, True)}"')
         if self.theme:
-            attr.append(escape(f' theme="{self.theme}"'))
+            attr.append(f' theme="{escape(self.theme, True)}"')
         return "".join(attr)
 
     @override
@@ -660,6 +661,8 @@ class Raw(Element):
 
 
 def _hook_init(cls):
+    if not hasattr(dataclasses, "_create_fn"):
+        return
     all_init_fields = [
         f
         for f in cls.__dataclass_fields__.values()  # type: ignore
@@ -741,6 +744,7 @@ STYLE_TYPE_MAP = {
     "subscript": Subscript,
     "p": Paragraph,
     "paragraph": Paragraph,
+    "blockquote": Blockquote,
     "br": Br,
 }
 
@@ -751,7 +755,11 @@ def transform(elements: list[RawElement]) -> list[Element]:
     msg: list[Element] = []
     for elem in elements:
         tag = elem.tag()
-        if tag in ELEMENT_TYPE_MAP:
+        if tag in ("br", "newline"):
+            msg.append(Br())
+            if elem.children:
+                msg.extend(transform(elem.children))
+        elif tag in ELEMENT_TYPE_MAP:
             seg = ELEMENT_TYPE_MAP[tag].unpack(elem.attrs)
             if elem.children:
                 seg(*transform(elem.children))
@@ -763,8 +771,6 @@ def transform(elements: list[RawElement]) -> list[Element]:
             if elem.children:
                 quot(*transform(elem.children))
             msg.append(quot)
-        elif tag in ("br", "newline"):
-            msg.append(Br())
         else:
             custom = Custom(tag, elem.attrs)
             if elem.children:
@@ -824,6 +830,7 @@ class _E:
         self.sub = Subscript
         self.br = Br
         self.paragraph = Paragraph
+        self.blockquote = Blockquote
         self.message = Message
         self.quote = Quote
         self.author = Author

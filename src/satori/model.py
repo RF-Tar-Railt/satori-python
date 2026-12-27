@@ -44,14 +44,15 @@ class ModelBase:
         return obj
 
     def __init_subclass__(cls, **kwargs):
-        has_converter = False
+        converters = {}
         keys = set()
         for c in cls.__mro__[-1::-1]:
             if c is Generic:
                 _generic_init_subclass(cls, **kwargs)
-            if getattr(c, "__converter__", None):
-                has_converter = True
+            if conv := getattr(c, "__converter__", None):
+                converters.update(conv)
             keys.update(getattr(c, "__annotations__", {}).keys())
+        cls.__converter__ = converters
         keys = frozenset({k for k in keys if not (k.startswith("_") and k not in {"_type", "_data"})})
 
         def parse1(cls_: type[Self], raw: dict, _keys=keys) -> Self:
@@ -60,13 +61,13 @@ class ModelBase:
             obj._raw_data = raw
             return obj
 
-        def parse2(cls_: type[Self], raw: dict, _keys=keys) -> Self:
+        def parse2(cls_: type[Self], raw: dict, _keys=keys, _converters=converters) -> Self:
             data = {}
             cls_.before_parse(raw)
             for name in _keys:
                 if name in raw and raw[name] is not None:
-                    if name in cls_.__converter__:
-                        data[name] = cls_.__converter__[name](raw[name])
+                    if name in _converters:
+                        data[name] = _converters[name](raw[name])
                     else:
                         data[name] = raw[name]
             obj = cls_(**data)  # type: ignore
@@ -74,7 +75,7 @@ class ModelBase:
             return obj
 
         if "parse" not in cls.__dict__:
-            if has_converter:
+            if converters:
                 cls.parse = classmethod(parse2)  # type: ignore
             else:
                 cls.parse = classmethod(parse1)  # type: ignore
@@ -420,8 +421,11 @@ class MessageObject(ModelBase):
     @classmethod
     def before_parse(cls, raw: dict):
         if "elements" in raw and "content" not in raw:
-            content = [RawElement(*item.values()) for item in raw["elements"]]
-            raw["content"] = "".join(str(i) for i in content)
+
+            def _to_elem(item: dict) -> RawElement:
+                return RawElement(item["type"], item.get("attrs"), *(_to_elem(c) for c in item.get("children", ())))
+
+            raw["content"] = "".join(str(_to_elem(item)) for item in raw["elements"])
 
     __converter__ = {
         "channel": Channel.parse,
@@ -479,7 +483,7 @@ class Event(ModelBase):
         "button": ButtonInteraction.parse,
         "channel": Channel.parse,
         "guild": Guild.parse,
-        "login": Login.parse,
+        "login": LoginPartial.parse,
         "member": Member.parse,
         "message": MessageObject.parse,
         "operator": User.parse,
@@ -492,17 +496,15 @@ class Event(ModelBase):
     def before_parse(cls, raw: dict):
         if "id" in raw and "sn" not in raw:
             raw["sn"] = raw["id"]
-        if "platform" in raw and "self_id" in raw and "login" not in raw:
-            raw["login"] = {
-                "sn": 0,
-                "platform": raw["platform"],
-                "user": {"id": raw["self_id"]},
-                "status": LoginStatus.ONLINE,
-            }
-        if "self_id" in raw and not raw.get("login", {}).get("user"):
-            if "login" not in raw:
-                raw["login"] = {"sn": 0, "status": LoginStatus.ONLINE, "platform": raw.get("platform", "unknown")}
-            raw["login"]["user"] = {"id": raw["self_id"]}
+        if "self_id" in raw:
+            if not raw.get("login"):
+                raw["login"] = {
+                    "sn": 0,
+                    "platform": raw.get("platform", "unknown"),
+                    "status": LoginStatus.ONLINE,
+                }
+            if not raw["login"].get("user"):
+                raw["login"]["user"] = {"id": raw["self_id"]}
 
     @property
     def platform(self):
