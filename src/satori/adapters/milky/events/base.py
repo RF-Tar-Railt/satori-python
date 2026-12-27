@@ -23,16 +23,10 @@ def register_event(event_type: str):
 
 @register_event("bot_offline")
 async def bot_offline(login, net, raw):
+    login.status = LoginStatus.DISCONNECT
     return Event(
         EventType.LOGIN_UPDATED,
-        datetime.now(),
-        login=Login(
-            sn=login.sn,
-            platform=login.platform,
-            adapter=login.adapter,
-            status=LoginStatus.DISCONNECT,
-            user=login.user,
-            features=login.features.copy(),
-        ),
-        message=MessageObject("", raw["data"]["reason"]),
+        datetime.fromtimestamp(raw.get("time", datetime.now().timestamp())),
+        login=login,
+        message=MessageObject("", (raw.get("data") or {}).get("reason", "")),
     )

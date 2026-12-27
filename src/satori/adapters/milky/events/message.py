@@ -4,6 +4,7 @@ from datetime import datetime
 
 from satori import EventType
 from satori.model import Channel, ChannelType, EmojiObject, Event, Guild, MessageObject, User
+from satori.parser import escape
 
 from ..message import decode_message
 from ..utils import group_avatar, user_avatar
@@ -39,8 +40,10 @@ async def message_recall(login, net, raw):
     else:
         channel = Channel(f"private:{peer_id}", ChannelType.DIRECT)
         guild = None
-    user = User(str(data["sender_id"]), avatar=user_avatar(data["sender_id"]))
-    operator = User(str(data["operator_id"]), avatar=user_avatar(data["operator_id"]))
+    user = User(str(data["sender_id"]), avatar=user_avatar(data["sender_id"])) if data.get("sender_id") else None
+    operator = (
+        User(str(data["operator_id"]), avatar=user_avatar(data["operator_id"])) if data.get("operator_id") else None
+    )
     message = MessageObject(str(data["message_seq"]), "", channel=channel, guild=guild, user=user)
     return Event(
         EventType.MESSAGE_DELETED,
@@ -61,9 +64,9 @@ async def group_message_reaction(login, net, raw):
     guild = Guild(guild_id, avatar=group_avatar(guild_id))
     channel = Channel(guild_id, ChannelType.TEXT)
     user = User(str(data["user_id"]), avatar=user_avatar(data["user_id"]))
-    emoji_id = data["face_id"]
+    emoji_id = str(data["face_id"])
     message = MessageObject(
-        str(data["message_seq"]), f"<emoji id='{emoji_id}'>", channel=channel, guild=guild, user=user
+        str(data["message_seq"]), f'<emoji id="{escape(emoji_id, True)}"/>', channel=channel, guild=guild, user=user
     )
     if data["is_add"]:
         event_type = EventType.REACTION_ADDED

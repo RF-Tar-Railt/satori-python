@@ -12,6 +12,8 @@ GROUP_AVATAR_URL = "https://p.qlogo.cn/gh/{group}/{group}/640"
 class MilkyNetwork(Protocol):
     fetch_forward_message: bool
 
+    def resolve_internal_uri(self, uri: str) -> str: ...
+
     async def call_api(self, action: str, params: dict | None = None) -> dict: ...
 
 
@@ -51,7 +53,7 @@ def decode_member(member: dict) -> Member:
         nick=member.get("card") or member.get("nickname"),
         avatar=user_avatar(user_id),
         joined_at=datetime.fromtimestamp(joined_at) if joined_at else None,
-        roles=[ROLE_MAPPING[member.get("role", "member")]],
+        roles=[ROLE_MAPPING.get(member.get("role") or "member", ROLE_MAPPING["member"])],
     )
 
 

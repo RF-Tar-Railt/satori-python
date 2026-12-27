@@ -56,9 +56,11 @@ async def group_invited_join_request(login, net, raw):
     channel = Channel(guild_id)
     user = User(str(data["target_user_id"]), avatar=user_avatar(data["target_user_id"]))
     member = Member(user, avatar=user.avatar)
-    message_id = f"{data['notification_seq']}|invited_join_request|{guild_id}|0"
+    message_id = f"{data['notification_seq']}|invited_join_request|{guild_id}|{1 if data.get('is_filtered') else 0}"
     message = MessageObject(message_id, "")
-    operator = User(str(data["initiator_id"]), avatar=user_avatar(data["initiator_id"]))
+    operator = (
+        User(str(data["initiator_id"]), avatar=user_avatar(data["initiator_id"])) if data.get("initiator_id") else None
+    )
     return Event(
         EventType.GUILD_MEMBER_REQUEST,
         datetime.fromtimestamp(raw["time"]),
