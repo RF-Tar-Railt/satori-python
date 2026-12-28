@@ -103,8 +103,8 @@ def apply(
         if not result:
             return PageDequeResult([])
         messages = [await decode_message(net, item) for item in result.get("messages", [])]
-        order = params.get("order", "asc")
-        messages.sort(key=lambda m: int(m.id) if m.id.isdigit() else 0, reverse=(order == "desc"))
+        if params.get("order") == "desc":
+            messages.reverse()
         next_seq = result.get("next_message_seq")
         return PageDequeResult(messages, str(next_seq) if next_seq is not None else None)
 
@@ -358,7 +358,7 @@ def apply(
     @adapter.route(Api.FRIEND_APPROVE)
     async def friend_approve(request: Request[ApproveParam]):
         net = net_getter(request.self_id)
-        initiator_uid, is_filtered = request.params["message_id"].rsplit("|", 1)
+        initiator_uid, is_filtered = request.params["message_id"].split("|")
         payload: dict = {"initiator_uid": initiator_uid, "is_filtered": bool(int(is_filtered))}
         if request.params["approve"]:
             await net.call_api("accept_friend_request", payload)

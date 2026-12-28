@@ -26,7 +26,7 @@ async def bot_offline(login, net, raw):
     login.status = LoginStatus.DISCONNECT
     return Event(
         EventType.LOGIN_UPDATED,
-        datetime.fromtimestamp(raw.get("time", datetime.now().timestamp())),
+        datetime.fromtimestamp(raw["time"]),
         login=login,
-        message=MessageObject("", (raw.get("data") or {}).get("reason", "")),
+        message=MessageObject("", raw["data"]["reason"]),
     )

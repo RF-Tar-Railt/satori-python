@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from loguru import logger
 
-from satori.element import Custom, E, Element, conv_bool
+from satori.element import Custom, E, Element
 from satori.model import Channel, ChannelType, Login, MessageObject, User
 from satori.parser import Element as RawElement
 from satori.parser import parse
@@ -131,8 +131,7 @@ class MilkyMessageEncoder:
                     target = attrs["id"]
                     self.segments.append({"type": "mention", "data": {"user_id": int(target)}})
             case "sharp":
-                if "id" in attrs:
-                    self.segments.append({"type": "text", "data": {"text": str(attrs["id"])}})
+                self.segments.append({"type": "text", "data": {"text": attrs["id"]}})
             case "a":
                 await self.render(children)
                 if "href" in attrs:
@@ -177,13 +176,13 @@ class MilkyMessageEncoder:
                     payload["thumb_uri"] = self._resolve_uri(poster)
                 self.segments.append({"type": "video", "data": payload})
             case "milky:face" | "emoji":
-                if "id" not in attrs:
-                    return
-                raw_id = str(attrs["id"])
-                emj_id = raw_id.split(":", 1)[1] if ":" in raw_id else raw_id
-                raw_large = next((attrs[k] for k in ("milky:is-large", "milky:isLarge", "isLarge") if k in attrs), None)
+                if ":" in attrs["id"]:
+                    _, emj_id_str = attrs["id"].split(":", 1)
+                    emj_id = emj_id_str
+                else:
+                    emj_id = attrs["id"]
                 self.segments.append(
-                    {"type": "face", "data": {"face_id": emj_id, "is_large": bool(conv_bool(raw_large))}}
+                    {"type": "face", "data": {"face_id": emj_id, "is_large": bool(attrs.get("milky:is-large", False))}}
                 )
             case "file":
                 await self.flush()
@@ -191,21 +190,19 @@ class MilkyMessageEncoder:
             case "milky:light_app" | "milky:light-app":
                 await self.flush()
                 self.segments.append(
-                    {"type": "light_app", "data": {"json_payload": attrs.get("json_payload") or attrs["jsonPayload"]}}
+                    {"type": "light_app", "data": {"json_payload": attrs.get("json_payload", attrs["jsonPayload"])}}
                 )
                 await self.flush()
             case "markdown" | "milky:markdown":
-                content = attrs.get("content") or "".join(c.dumps(True) for c in children)
-                if content:
-                    await self.flush()
-                    self.segments.append({"type": "markdown", "data": {"content": content}})
-                    await self.flush()
+                content = attrs["content"] if "content" in attrs else "".join(c.dumps(True) for c in children)
+                await self.flush()
+                self.segments.append({"type": "markdown", "data": {"content": content}})
+                await self.flush()
             case "author":
                 self.stack[0].author.update(attrs)
             case "quote":
-                if "id" in attrs:
-                    await self.flush()
-                    self.segments.append({"type": "reply", "data": {"message_seq": int(attrs["id"])}})
+                await self.flush()
+                self.segments.append({"type": "reply", "data": {"message_seq": int(attrs["id"])}})
             case "message":
                 await self.flush()
                 if "forward" in attrs:
@@ -225,8 +222,10 @@ class MilkyMessageEncoder:
                         payload["name"] = attrs["nickname"]
                     if "username" in attrs:
                         payload["name"] = attrs["username"]
-                    if "user_id" in attrs or "userId" in attrs:
-                        payload["id"] = int(attrs.get("user_id") or attrs["userId"])
+                    if "user_id" in attrs:
+                        payload["id"] = int(attrs["user_id"])
+                    if "userId" in attrs:
+                        payload["id"] = int(attrs["userId"])
                     if "time" in attrs:
                         payload["time"] = int(attrs["time"])
                     self.stack[0].author.update(payload)
@@ -249,7 +248,12 @@ class MilkyMessageEncoder:
                 )
                 msg = origin["message"]
                 segments = msg["segments"]
-                nickname = (msg.get("friend") or msg.get("group_member") or {}).get("nickname") or str(msg["sender_id"])
+                if msg["message_scene"] == "friend":
+                    nickname = msg["friend"]["nickname"]
+                elif msg["message_scene"] == "group":
+                    nickname = msg["group_member"]["nickname"]
+                else:
+                    nickname = str(msg["sender_id"])
                 self.stack[1].children.append(
                     {
                         "user_id": msg["sender_id"],
@@ -261,7 +265,7 @@ class MilkyMessageEncoder:
             else:
                 self.stack[1].children.append(
                     {
-                        "user_id": int(author.get("id") or self.login.id),
+                        "user_id": int(author.get("id", self.login.id)),
                         "sender_name": author.get("name", self.login.user.name or self.login.id),
                         "segments": self.segments,
                         "time": int(author.get("time", datetime.now().timestamp())),
@@ -290,12 +294,12 @@ class MilkyMessageEncoder:
         for seg in segments:
             if (
                 seg["type"] in ("image", "record", "video")
-                and seg["data"].get("resource_id")
-                and not seg["data"].get("uri")
+                and "resource_id" in seg["data"]
+                and "uri" not in seg["data"]
             ):
                 data = seg["data"].copy()
                 data["uri"] = (
-                    data.get("temp_url")
+                    data["temp_url"]
                     or (await self.net.call_api("get_resource_temp_url", {"resource_id": data["resource_id"]}))["url"]
                 )
                 new.append({"type": seg["type"], "data": data})
@@ -308,9 +312,9 @@ class MilkyMessageEncoder:
                         "data": {
                             "messages": [
                                 {
-                                    "user_id": int(msg.get("sender_id") or self.login.id),
-                                    "sender_name": msg.get("sender_name") or "",
-                                    "segments": await self.sendable(msg.get("segments") or []),
+                                    "user_id": int(self.login.id),
+                                    "sender_name": msg["sender_name"],
+                                    "segments": await self.sendable(msg["segments"]),
                                 }
                                 for msg in messages
                             ]
@@ -381,15 +385,11 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
             case "text":
                 result.append(E.text(data.get("text", "")))
             case "mention":
-                if data.get("user_id") is not None:
-                    result.append(E.at(str(data["user_id"]), name=data.get("name")))
+                result.append(E.at(str(data["user_id"]), name=data["name"]))
             case "mention_all":
                 result.append(E.at_all())
             case "face":
-                if data.get("face_id") is not None:
-                    result.append(
-                        E.emoji.unpack({"id": str(data["face_id"]), "milky:is-large": data.get("is_large", False)})
-                    )
+                result.append(E.emoji.unpack({"id": str(data["face_id"]), "milky:is-large": data["is_large"]}))
             case "image":
                 result.append(
                     E.image(
@@ -400,21 +400,19 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                     )
                 )
             case "record":
-                duration = data.get("duration")
                 result.append(
                     E.audio(
                         await _resource_url(net, data),
-                        duration=float(duration) if duration is not None else None,
+                        duration=float(data["duration"]),
                     )
                 )
             case "video":
-                duration = data.get("duration")
                 result.append(
                     E.video(
                         await _resource_url(net, data),
                         width=data.get("width", None),
                         height=data.get("height", None),
-                        duration=float(duration) if duration is not None else None,
+                        duration=float(data["duration"]),
                     )
                 )
             case "file":
@@ -423,7 +421,7 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                         url = (
                             await net.call_api(
                                 "get_group_file_download_url",
-                                {"group_id": payload["peer_id"], "file_id": data.get("file_id")},
+                                {"group_id": payload["peer_id"], "file_id": data["file_id"]},
                             )
                         )["download_url"]
                     else:
@@ -432,19 +430,23 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                                 "get_private_file_download_url",
                                 {
                                     "user_id": payload["peer_id"],
-                                    "file_id": data.get("file_id"),
+                                    "file_id": data["file_id"],
                                     "file_hash": data.get("file_hash"),
                                 },
                             )
                         )["download_url"]
                 except Exception as e:
-                    logger.opt(exception=e).warning(f"Failed to fetch file download url for {data.get('file_id')}")
+                    logger.warning(f"Failed to fetch file download url for {data['file_id']}: {e!r}")
                     url = ""
                 result.append(
                     E.file(
                         url,
-                        name=data.get("file_name", None),
-                        extra={"milky:fileSize": data.get("file_size"), "milky:fileHash": data.get("file_hash")},
+                        name=data["file_name"],
+                        extra={
+                            "milky:fileId": data["file_id"],
+                            "milky:fileSize": data["file_size"],
+                            "milky:fileHash": data.get("file_hash"),
+                        },
                     )
                 )
             case "reply":
@@ -470,21 +472,18 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                         messages = []
                     forward_elements = []
                     for msg in messages:
-                        sender_name = msg.get("sender_name")
-                        avatar = msg.get("avatar_url")
-                        uid = msg.get("sender_id") or msg.get("user_id")
-                        if not uid and avatar and (m := re.search(r"[?&]dst_uin=(\d+)", avatar)):
-                            uid = m.group(1)
-                        content = await _decode_segments(net, payload, msg.get("segments") or [])
-                        content.insert(0, E.author(str(uid) if uid else "", sender_name, avatar))
-                        seq = msg.get("message_seq")
-                        forward_elements.append(E.message(str(seq) if seq is not None else None, content=content))
+                        sender_name = msg["sender_name"]
+                        avatar = msg["avatar_url"]
+                        uid = m.group(1) if (m := re.search(r"[?&]dst_uin=(\d+)", avatar)) else ""
+                        content = await _decode_segments(net, payload, msg["segments"])
+                        content.insert(0, E.author(uid, sender_name, avatar))
+                        forward_elements.append(E.message(str(msg["message_seq"]), content=content))
                     result.append(E.message(forward_id, content=forward_elements, forward=True))
             case _:
                 elem = Custom(f"milky:{seg_type}", data)
-                if seg_type == "market_face" and data.get("url"):
+                if seg_type == "market_face":
                     elem.children.append(
-                        E.image(data["url"], extra={"milky:subType": "sticker", "milky:summary": data.get("summary")})
+                        E.image(data["url"], extra={"milky:subType": "sticker", "milky:summary": data["summary"]})
                     )
                 result.append(elem)
     return result
@@ -522,12 +521,11 @@ async def _decode_reply(net: MilkyNetwork, payload: dict, data: dict, message_se
 
 
 async def _resource_url(net: MilkyNetwork, data: dict) -> str:
-    if url := data.get("uri") or data.get("url") or data.get("temp_url"):
-        return url
-    if resource_id := data.get("resource_id"):
-        try:
-            resp = await net.call_api("get_resource_temp_url", {"resource_id": resource_id})
-            return (resp or {}).get("url") or ""
-        except Exception as e:
-            logger.opt(exception=e).warning(f"Failed to resolve resource temp url for {resource_id}")
-    return ""
+    if data["temp_url"]:
+        return data["temp_url"]
+    try:
+        resp = await net.call_api("get_resource_temp_url", {"resource_id": data["resource_id"]})
+        return resp["url"]
+    except Exception as e:
+        logger.warning(f"Failed to resolve resource temp url for {data['resource_id']}: {e!r}")
+        return ""

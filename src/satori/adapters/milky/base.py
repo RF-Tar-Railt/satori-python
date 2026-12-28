@@ -124,17 +124,13 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
             if resp.content_type != "application/json":
                 resp.raise_for_status()
             data = decode(await resp.text())
-            if data.get("status") == "failed" or data.get("retcode", 0) != 0:
-                raise ActionFailed(f"{data.get('retcode')}: {data.get('message')}", data)
-            resp.raise_for_status()
-        return data.get("data") or {}
+        if data["status"] == "failed" or data["retcode"] != 0:
+            raise ActionFailed(f"{data['retcode']}: {data['message']}", data)
+        return data["data"]
 
     async def handle_event(self, payload: dict):
-        event_type = payload.get("event_type")
-        raw_self_id = payload.get("self_id")
-        if not event_type or raw_self_id is None:
-            return
-        self_id = str(raw_self_id)
+        event_type = payload["event_type"]
+        self_id = str(payload["self_id"])
         if self_id not in self.logins:
             await self.refresh_login()
         if self_id not in self.logins:
@@ -143,10 +139,7 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         login = self.logins[self_id]
         if login.status in (LoginStatus.DISCONNECT, LoginStatus.OFFLINE) and event_type != "bot_offline":
             login.status = LoginStatus.ONLINE
-            try:
-                await self.server.post(Event(EventType.LOGIN_UPDATED, datetime.now(), login))
-            except Exception as e:
-                logger.exception(f"failed to post login update for {self_id}: {e!r}")
+            await self.server.post(Event(EventType.LOGIN_UPDATED, datetime.now(), login))
         handler = event_handlers.get(event_type)
         event = None
         if handler:
@@ -158,15 +151,12 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         if not event:
             event = Event(
                 EventType.INTERNAL,
-                datetime.fromtimestamp(payload.get("time", datetime.now().timestamp())),
+                datetime.fromtimestamp(payload["time"]),
                 login,
             )
         event._type = event_type
-        event._data = payload.get("data", {})
-        try:
-            await self.server.post(event)
-        except Exception as e:
-            logger.exception(f"failed to post event {event_type}: {e!r}")
+        event._data = payload["data"]
+        await self.server.post(event)
 
     async def refresh_login(self):
         try:

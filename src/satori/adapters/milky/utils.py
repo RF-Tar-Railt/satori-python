@@ -53,7 +53,7 @@ def decode_member(member: dict) -> Member:
         nick=member.get("card") or member.get("nickname"),
         avatar=user_avatar(user_id),
         joined_at=datetime.fromtimestamp(joined_at) if joined_at else None,
-        roles=[ROLE_MAPPING.get(member.get("role") or "member", ROLE_MAPPING["member"])],
+        roles=[ROLE_MAPPING[member["role"]]],
     )
 
 

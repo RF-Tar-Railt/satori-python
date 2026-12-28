@@ -15,7 +15,7 @@ async def group_member_increase(login, net, raw):
     guild_id = str(data["group_id"])
     guild = Guild(guild_id, avatar=group_avatar(guild_id))
     channel = Channel(guild_id, ChannelType.TEXT)
-    if str(data["user_id"]) == str(raw["self_id"]):
+    if data["user_id"] == raw["self_id"]:
         return Event(
             EventType.GUILD_ADDED,
             datetime.now(),
@@ -48,7 +48,7 @@ async def group_member_decrease(login, net, raw):
     guild_id = str(data["group_id"])
     guild = Guild(guild_id, avatar=group_avatar(guild_id))
     channel = Channel(guild_id, ChannelType.TEXT)
-    if str(data["user_id"]) == str(raw["self_id"]):
+    if data["user_id"] == raw["self_id"]:
         return Event(
             EventType.GUILD_REMOVED,
             datetime.now(),
@@ -120,11 +120,9 @@ async def group_admin_change(login, net, raw):
     guild = Guild(guild_id, avatar=group_avatar(guild_id))
     channel = Channel(guild_id, ChannelType.TEXT)
     user = User(str(data["user_id"]), avatar=user_avatar(data["user_id"]))
-    role = Role("admin", "管理员") if data.get("is_set") else Role("member", "群成员")
+    role = Role("admin", "管理员") if data["is_set"] else Role("member", "群成员")
     member = Member(user, avatar=user.avatar, roles=[role])
-    operator = None
-    if data.get("operator_id"):
-        operator = User(str(data["operator_id"]), avatar=user_avatar(data["operator_id"]))
+    operator = User(str(data["operator_id"]), avatar=user_avatar(data["operator_id"]))
     return Event(
         EventType.GUILD_MEMBER_UPDATED,
         datetime.fromtimestamp(raw["time"]),
