@@ -1,12 +1,12 @@
 includes = ["src/satori/adapters/qq"]
 raw-dependencies = [
-    "satori-python-server<1.4.0,>= 1.3.12",
+    "satori-python-server<1.4.0,>= 1.3.13",
     "cryptography>=46.0.4",
 ]
 
 [project]
 name = "satori-python-adapter-qq"
-version = "0.6.7"
+version = "0.6.8"
 authors = [
   {name = "RF-Tar-Railt", email = "rf_tar_railt@qq.com"}
 ]

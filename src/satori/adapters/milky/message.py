@@ -181,17 +181,15 @@ class MilkyMessageEncoder:
                     emj_id = emj_id_str
                 else:
                     emj_id = attrs["id"]
-                self.segments.append(
-                    {"type": "face", "data": {"face_id": emj_id, "is_large": bool(attrs.get("milky:is-large", False))}}
-                )
+                is_large = attrs.get("milky:is-large") or attrs.get("milky:isLarge") or attrs.get("isLarge") or False
+                self.segments.append({"type": "face", "data": {"face_id": emj_id, "is_large": bool(is_large)}})
             case "file":
                 await self.flush()
                 await self._send_file(attrs)
             case "milky:light_app" | "milky:light-app":
+                content = attrs["jsonPayload"] if "jsonPayload" in attrs else "".join(c.dumps(True) for c in children)
                 await self.flush()
-                self.segments.append(
-                    {"type": "light_app", "data": {"json_payload": attrs.get("json_payload", attrs["jsonPayload"])}}
-                )
+                self.segments.append({"type": "light_app", "data": {"json_payload": content}})
                 await self.flush()
             case "markdown" | "milky:markdown":
                 content = attrs["content"] if "content" in attrs else "".join(c.dumps(True) for c in children)
@@ -474,9 +472,32 @@ async def _decode_segments(net: MilkyNetwork, payload: dict, segments: Sequence[
                     for msg in messages:
                         sender_name = msg["sender_name"]
                         avatar = msg["avatar_url"]
-                        uid = m.group(1) if (m := re.search(r"[?&]dst_uin=(\d+)", avatar)) else ""
-                        content = await _decode_segments(net, payload, msg["segments"])
-                        content.insert(0, E.author(uid, sender_name, avatar))
+                        author = ("", sender_name, avatar)
+                        content: list[Element] = await _decode_segments(net, payload, msg["segments"])
+                        match = re.search(r"[?&]dst_uin=(\d+)", avatar)
+                        if match:
+                            author = (match.group(1), sender_name, avatar)
+                        else:
+                            try:
+                                response = await net.call_api(
+                                    "get_message",
+                                    {
+                                        "message_scene": payload["message_scene"],
+                                        "peer_id": payload["peer_id"],
+                                        "message_seq": msg["message_seq"],
+                                    },
+                                )
+                            except Exception as e:
+                                logger.error(
+                                    f"Failed to fetch message {msg['message_seq']} for forward: {payload} with {e!r}"
+                                )
+                                response = {}
+                            if response:
+                                origin = await decode_message(net, response["message"])
+                                content = origin.message[:]
+                                if origin.user:
+                                    author = (origin.user.id, origin.user.name, origin.user.avatar)
+                        content.insert(0, E.author(*author))
                         forward_elements.append(E.message(str(msg["message_seq"]), content=content))
                     result.append(E.message(forward_id, content=forward_elements, forward=True))
             case _:
