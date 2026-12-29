@@ -1,3 +1,4 @@
+import sys
 import dataclasses
 from base64 import b64encode
 from collections.abc import Callable, Sequence
@@ -5,7 +6,7 @@ from dataclasses import MISSING, InitVar, dataclass, field
 from io import BytesIO
 from pathlib import Path
 from types import UnionType
-from typing import Any, ClassVar, Final, Literal, TypeVar, Union, final, get_args, get_origin, overload
+from typing import Any, ClassVar, Final, TypeVar, Union, final, get_args, get_origin, overload
 from typing_extensions import Self, override
 
 from ._vendor.fleep import get
@@ -34,12 +35,11 @@ class Element:
 
     __names__: ClassVar[tuple[str, ...]]
     __element_type__: ClassVar[str]
-    __convert_fields__: ClassVar[dict[str, Literal[True] | Callable[[str], Any]]]
-    __unpack_names__: ClassVar[frozenset[str]]
+    __convert_fields__: ClassVar[dict[str, bool | Callable[[str], Any]]]
 
     @property
     def _attrs(self):
-        return {k: object.__getattribute__(self, k) for k in self.__unpack_names__} | self._extra_attrs
+        return {k: object.__getattribute__(self, k) for k in self.__convert_fields__} | self._extra_attrs
 
     def __init_subclass__(cls, **kwargs):
         convert_fields = {}
@@ -62,7 +62,7 @@ class Element:
                 _type = typ
             if _type is bool:
                 convert_fields[name] = conv_bool
-            elif _type in (list, dict):
+            elif (get_origin(_type) or _type) in (list, dict):
                 convert_fields[name] = decode
             else:
                 convert_fields[name] = True if _type is str else _type
@@ -74,25 +74,27 @@ class Element:
                     names = parent_names
                 else:
                     names = names + parent_names
-        cls.__unpack_names__ = frozenset(names if names is not None else annotations.keys())
+        unpack_names = set(names if names is not None else annotations.keys())
+        for name in convert_fields:
+            if name not in unpack_names:
+                convert_fields[name] = False
         cls.__element_type__ = cls.__name__.lower()
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         convert_fields = cls.__convert_fields__
-        names = cls.__unpack_names__
         args = {}
         extra_args = {k: v for k, v in attrs.items() if k not in convert_fields}
         keys = set(convert_fields.keys()) & set(attrs.keys())
         for k in keys:
             v = attrs[k]
             convert = convert_fields[k]
+            if convert is False:
+                extra_args[k] = v
+                continue
             if convert is not True:
                 v = convert(v)
-            if k in names:
-                args[k] = v
-            else:
-                extra_args[k] = v
+            args[k] = v
         obj = cls(**args)  # type: ignore
         obj._extra_attrs = extra_args
         return obj
@@ -116,7 +118,7 @@ class Element:
                 return f" no-{key}"
             return f' {key}="{escape(str(value), True)}"'
 
-        return "".join([_attr(k, object.__getattribute__(self, k)) for k in self.__unpack_names__]) + (
+        return "".join([_attr(k, object.__getattribute__(self, k)) for k in self.__convert_fields__]) + (
             "".join([_attr(k, v) for k, v in self._extra_attrs.items()]) if self._extra_attrs else ""
         )
 
@@ -126,8 +128,8 @@ class Element:
             return inner
         attrs = self.attributes()
         if not self._children:
-            return f"<{self.__element_type__}{attrs}/>"
-        return f"<{self.__element_type__}{attrs}>{inner}</{self.__element_type__}>"
+            return f"<{self.tag}{attrs}/>"
+        return f"<{self.tag}{attrs}>{inner}</{self.tag}>"
 
     def __str__(self) -> str:
         return self.dumps()
@@ -149,7 +151,7 @@ class Element:
         return self._attrs[key]
 
     def raw(self) -> RawElement:
-        return RawElement(self.__element_type__, self._attrs, [c.raw() for c in self._children])
+        return RawElement(self.tag, self._attrs, [c.raw() for c in self._children])
 
 
 @dataclass(repr=False, slots=True)
@@ -158,7 +160,6 @@ class Text(Element):
 
     text: str
 
-    @override
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
         obj = cls(attrs["text"])
@@ -257,6 +258,10 @@ class Link(Element):
     def url(self) -> str:
         return self.href
 
+    @property
+    def children(self) -> list[Text]:
+        return self._children  # type: ignore
+
 
 @dataclass(repr=False, slots=True)
 class Resource(Element):
@@ -306,7 +311,7 @@ class Resource(Element):
             data["width"] = width
         if height is not None and cls in (Image, Video):
             data["height"] = height
-        if duration is not None and cls is Audio:
+        if duration is not None and cls in (Audio, Video):
             data["duration"] = duration
         if poster is not None and cls in (Video, Audio, File):
             data["poster"] = poster
@@ -541,13 +546,13 @@ class Quote(Message):
 class Author(Element):
     """<author> 元素用于表示消息的作者。它的子元素会被渲染为作者的名字。"""
 
-    id: str
+    id: str | None
     name: str | None = None
     avatar: str | None = None
 
     @classmethod
     def unpack(cls, attrs: dict[str, Any]):
-        obj = cls(attrs["id"], attrs.get("name"), attrs.get("avatar"))
+        obj = cls(attrs.get("id"), attrs.get("name"), attrs.get("avatar"))
         obj._extra_attrs = {k: v for k, v in attrs.items() if k not in {"id", "name", "avatar"}}
         return obj
 
@@ -635,16 +640,6 @@ class Custom(Element):
             elem += ", [" + ", ".join(repr(i) for i in self._children) + "]"
         return elem + ")"
 
-    @override
-    def dumps(self, strip: bool = False):
-        inner = "".join(c.dumps(strip) for c in self._children)
-        if strip:
-            return inner
-        attrs = self.attributes()
-        if not self._children:
-            return f"<{self._type}{attrs}/>"
-        return f"<{self._type}{attrs}>{inner}</{self._type}>"
-
 
 @dataclass(repr=False, slots=True)
 class Raw(Element):
@@ -657,6 +652,23 @@ class Raw(Element):
     @override
     def dumps(self, strip: bool = False):
         return self.content
+
+    def raw(self) -> RawElement:
+        return RawElement("", {}, *parse(self.content))
+
+
+if sys.version_info >= (3, 13):
+    def _build_init(cls, params: list[str], lines: list[str], locals_: dict[str, Any]):
+        func_buidler = dataclasses._FuncBuilder(globals())
+        func_builder.add_fn('__init__', params, lines, locals=locals_, return_type=None)
+        func_builder.add_fns_to_class(cls)
+else:
+    def _build_init(cls, params: list[str], lines: list[str], locals_: dict[str, Any]):
+        fn = dataclasses._create_fn(  # type: ignore
+            "__init__", params, lines, locals=locals_, globals=globals(), return_type=None
+        )
+        fn.__qualname__ = f"{cls.__qualname__}.{fn.__name__}"
+        cls.__init__ = fn
 
 
 def _hook_init(cls):
@@ -683,11 +695,7 @@ def _hook_init(cls):
         if line:
             body_lines.append(line)
     _init_params = [dataclasses._init_param(f) for f in std_init_fields]  # type: ignore
-    fn = dataclasses._create_fn(  # type: ignore
-        "__init__", [self_name] + _init_params, body_lines, locals=locals, globals=globals(), return_type=None
-    )
-    fn.__qualname__ = f"{cls.__qualname__}.{fn.__name__}"
-    cls.__init__ = fn
+    _build_init(cls, [self_name] + _init_params, body_lines, locals)
 
 
 def register_element(cls: type[TE], tag: str | None = None) -> type[TE]:
@@ -716,6 +724,8 @@ COMMON_TYPE_MAP = {
     "button": Button,
     "a": Link,
     "link": Link,
+    "message": Message,
+    "quote": Quote,
 }
 
 STYLE_TYPE_MAP = {
@@ -741,7 +751,7 @@ STYLE_TYPE_MAP = {
     "subscript": Subscript,
     "p": Paragraph,
     "paragraph": Paragraph,
-    "br": Br,
+    "blockquote": Blockquote,
 }
 
 ELEMENT_TYPE_MAP = {**COMMON_TYPE_MAP, **STYLE_TYPE_MAP}
@@ -756,13 +766,6 @@ def transform(elements: list[RawElement]) -> list[Element]:
             if elem.children:
                 seg(*transform(elem.children))
             msg.append(seg)
-        elif tag == "message":
-            msg.append(Message.unpack(elem.attrs)(*transform(elem.children)))
-        elif tag == "quote":
-            quot = Quote.unpack(elem.attrs)
-            if elem.children:
-                quot(*transform(elem.children))
-            msg.append(quot)
         elif tag in ("br", "newline"):
             msg.append(Br())
         else:
@@ -832,6 +835,7 @@ class _E:
         self.action_button = Button.action
         self.link_button = Button.link
         self.input_button = Button.input
+        self.blockquote = Blockquote
         self.select = select
 
     def __call__(self, elem: str, context: dict | None = None) -> Custom:

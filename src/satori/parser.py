@@ -190,7 +190,8 @@ class Element:
 Combinator: TypeAlias = Literal[" ", ">", "+", "~"]
 
 
-@dataclass
+
+@dataclass(slots=True)
 class Selector:
     type: str
     combinator: Combinator
@@ -393,28 +394,29 @@ def parse_tokens(tokens: list[str | Token], context: dict | None = None) -> list
     return result
 
 
+def push_text(text: str, _tokens: list[str | Token]):
+    if text:
+        _tokens.append(text)
+
+
+def parse_content(source: str, _start: bool, _end: bool, tokens: list[str | Token]):
+    source = unescape(source)
+    if _start:
+        source = space_pat1.sub("", source)
+    if _end:
+        source = space_pat2.sub("", source)
+    push_text(source, tokens)
+
+
 def parse(src: str, context: dict | None = None):
     tokens: list[str | Token] = []
-
-    def push_text(text: str):
-        if text:
-            tokens.append(text)
-
-    def parse_content(source: str, _start: bool, _end: bool):
-        source = unescape(source)
-        if _start:
-            source = space_pat1.sub("", source)
-        if _end:
-            source = space_pat2.sub("", source)
-        push_text(source)
-
     tag_pat = tag_pat2 if context is not None else tag_pat1
     strip_start = True
 
     while tag_mat := tag_pat.search(src):
         groupdict = tag_mat.groupdict()
         strip_end = not bool(groupdict.get("curly"))
-        parse_content(src[: tag_mat.start()], strip_start, strip_end)
+        parse_content(src[: tag_mat.start()], strip_start, strip_end, tokens)
         strip_start = strip_end
         src = src[tag_mat.end() :]
         groups = tag_mat.groups()
@@ -453,5 +455,5 @@ def parse(src: str, context: dict | None = None):
                 extra=extra,
             )
         )
-    parse_content(src, strip_start, True)
+    parse_content(src, strip_start, True, tokens)
     return parse_tokens(fold_tokens(tokens), context)
