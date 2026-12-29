@@ -111,3 +111,25 @@ async def group_name_change(login, net, raw):
         channel=channel,
         operator=operator,
     )
+
+
+@register_event("group_admin_change")
+async def group_admin_change(login, net, raw):
+    data = raw["data"]
+    guild_id = str(data["group_id"])
+    guild = Guild(guild_id, avatar=group_avatar(guild_id))
+    channel = Channel(guild_id, ChannelType.TEXT)
+    user = User(str(data["user_id"]), avatar=user_avatar(data["user_id"]))
+    role = Role("admin", "管理员") if data["is_set"] else Role("member", "群成员")
+    member = Member(user, avatar=user.avatar, roles=[role])
+    operator = User(str(data["operator_id"]), avatar=user_avatar(data["operator_id"]))
+    return Event(
+        EventType.GUILD_MEMBER_UPDATED,
+        datetime.fromtimestamp(raw["time"]),
+        login,
+        guild=guild,
+        channel=channel,
+        user=user,
+        member=member,
+        operator=operator,
+    )

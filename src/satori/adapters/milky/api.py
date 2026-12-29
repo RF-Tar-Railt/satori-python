@@ -94,18 +94,17 @@ def apply(
         if direction != "before":
             raise RuntimeError("Milky adapter only supports direction='before'")
         scene, peer_id = get_scene_and_peer(params["channel_id"])
-        result = await net.call_api(
-            "get_history_messages",
-            {
-                "message_scene": scene,
-                "peer_id": peer_id,
-                "start_message_seq": int(params["next"]) if params.get("next") else None,  # type: ignore
-                "limit": params.get("limit"),
-            },
-        )
+        payload = {"message_scene": scene, "peer_id": peer_id}
+        if params.get("next"):
+            payload["start_message_seq"] = int(params["next"])
+        if params.get("limit") is not None:
+            payload["limit"] = params["limit"]
+        result = await net.call_api("get_history_messages", payload)
         if not result:
             return PageDequeResult([])
         messages = [await decode_message(net, item) for item in result.get("messages", [])]
+        if params.get("order") == "desc":
+            messages.reverse()
         next_seq = result.get("next_message_seq")
         return PageDequeResult(messages, str(next_seq) if next_seq is not None else None)
 
@@ -271,7 +270,8 @@ def apply(
         if request.params["approve"]:
             await net.call_api("accept_group_request", params)
         else:
-            params["reason"] = request.params.get("comment")
+            if (comment := request.params.get("comment")) is not None:
+                params["reason"] = comment
             await net.call_api("reject_group_request", params)
         return
 
@@ -363,7 +363,8 @@ def apply(
         if request.params["approve"]:
             await net.call_api("accept_friend_request", payload)
         else:
-            payload["reason"] = request.params.get("comment")
+            if (comment := request.params.get("comment")) is not None:
+                payload["reason"] = comment
             await net.call_api("reject_friend_request", payload)
         return
 

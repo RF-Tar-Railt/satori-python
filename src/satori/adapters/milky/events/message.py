@@ -4,6 +4,7 @@ from datetime import datetime
 
 from satori import EventType
 from satori.model import Channel, ChannelType, EmojiObject, Event, Guild, MessageObject, User
+from satori.parser import escape
 
 from ..message import decode_message
 from ..utils import group_avatar, user_avatar
@@ -63,7 +64,7 @@ async def group_message_reaction(login, net, raw):
     user = User(str(data["user_id"]), avatar=user_avatar(data["user_id"]))
     emoji_id = data["face_id"]
     message = MessageObject(
-        str(data["message_seq"]), f"<emoji id='{emoji_id}'>", channel=channel, guild=guild, user=user
+        str(data["message_seq"]), f'<emoji id="{escape(emoji_id, True)}"/>', channel=channel, guild=guild, user=user
     )
     if data["is_add"]:
         event_type = EventType.REACTION_ADDED

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC
+from base64 import b64encode
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing_extensions import TypeVar
@@ -88,6 +89,11 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
     def stages(self) -> set[Phase]:
         return {"preparing", "blocking", "cleanup"}
 
+    def resolve_internal_uri(self, uri: str) -> str:
+        if uri.startswith("internal:") and (raw := self.server.get_local_file(uri)):
+            return f"base64://{b64encode(raw).decode()}"
+        return uri
+
     async def handle_internal(self, request: Request, path: str) -> Response:
         if path.startswith("_api"):
             data = await request.origin.json()
@@ -95,6 +101,8 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         if not self.session:
             raise RuntimeError("HTTP session not initialized")
         url = self.base_url.with_path(path)
+        if self.config.token_in_query and self.token:
+            url = url.update_query(access_token=self.token)
         headers = self.headers.copy()
         if self.token:
             headers.setdefault("Authorization", f"Bearer {self.token}")
@@ -106,28 +114,32 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         if not self.session:
             raise RuntimeError("HTTP session not initialized")
         url = self.api_base.with_path(f"{self.api_base.path.rstrip('/')}/{action}")
+        if self.config.token_in_query and self.token:
+            url = url.update_query(access_token=self.token)
         headers = self.headers.copy()
         headers["Content-Type"] = "application/json"
         if self.token:
             headers.setdefault("Authorization", f"Bearer {self.token}")
         async with self.session.post(url, data=encode(params or {}), headers=headers) as resp:
-            resp.raise_for_status()
+            if resp.content_type != "application/json":
+                resp.raise_for_status()
             data = decode(await resp.text())
-        if data.get("status") == "failed" or data.get("retcode", 0) != 0:
-            raise ActionFailed(f"{data.get('retcode')}: {data.get('message')}", data)
-        return data.get("data")
+        if data["status"] == "failed" or data["retcode"] != 0:
+            raise ActionFailed(f"{data['retcode']}: {data['message']}", data)
+        return data["data"]
 
     async def handle_event(self, payload: dict):
-        event_type = payload.get("event_type")
-        self_id = str(payload.get("self_id"))
-        if not event_type or not self_id:
-            return
+        event_type = payload["event_type"]
+        self_id = str(payload["self_id"])
         if self_id not in self.logins:
             await self.refresh_login()
         if self_id not in self.logins:
             logger.warning(f"Ignoring event for unknown self_id {self_id}")
             return
         login = self.logins[self_id]
+        if login.status in (LoginStatus.DISCONNECT, LoginStatus.OFFLINE) and event_type != "bot_offline":
+            login.status = LoginStatus.ONLINE
+            await self.server.post(Event(EventType.LOGIN_UPDATED, datetime.now(), login))
         handler = event_handlers.get(event_type)
         event = None
         if handler:
@@ -139,11 +151,11 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         if not event:
             event = Event(
                 EventType.INTERNAL,
-                datetime.fromtimestamp(payload.get("time", datetime.now().timestamp())),
+                datetime.fromtimestamp(payload["time"]),
                 login,
             )
         event._type = event_type
-        event._data = payload.get("data", {})
+        event._data = payload["data"]
         await self.server.post(event)
 
     async def refresh_login(self):
@@ -155,8 +167,9 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
         if not data:
             return
         user = decode_login_user(data)
+        previous = self.logins.get(user.id)
         login = Login(
-            sn=0,
+            sn=previous.sn if previous is not None else len(self.logins),
             status=LoginStatus.ONLINE,
             adapter="milky",
             platform="qq-client",
@@ -164,7 +177,6 @@ class MilkyBaseAdapter(BaseAdapter[TMilkyBaseConfig], ABC):
             features=self.features.copy(),
         )
         self_id = login.id
-        previous = self.logins.get(self_id)
         self.logins[self_id] = login
         event_type = EventType.LOGIN_ADDED if previous is None else EventType.LOGIN_UPDATED
         await self.server.post(Event(event_type, datetime.now(), login))
