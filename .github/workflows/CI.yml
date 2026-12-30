@@ -23,7 +23,6 @@ on:
 
 jobs:
   lint:
-    name: Ruff Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
