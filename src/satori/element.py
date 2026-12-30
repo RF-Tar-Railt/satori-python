@@ -259,8 +259,8 @@ class Link(Element):
         return self.href
 
     @property
-    def children(self) -> list[Text]:
-        return self._children  # type: ignore
+    def children(self) -> list[Text]:  # pyrefly: ignore
+        return [c for c in self._children if isinstance(c, Text)]
 
 
 @dataclass(repr=False, slots=True)

@@ -45,13 +45,16 @@ class ModelBase:
 
     def __init_subclass__(cls, **kwargs):
         has_converter = False
+        converters = {}
         keys = set()
         for c in cls.__mro__[-1::-1]:
             if c is Generic:
                 _generic_init_subclass(cls, **kwargs)
-            if getattr(c, "__converter__", None):
+            if conv := getattr(c, "__converter__", None):
                 has_converter = True
+                converters.update(conv)
             keys.update(getattr(c, "__annotations__", {}).keys())
+        cls.__converter__.update(converters)
         keys = frozenset({k for k in keys if not (k.startswith("_") and k not in {"_type", "_data"})})
 
         def parse1(cls_: type[Self], raw: dict, _keys=keys) -> Self:
@@ -263,7 +266,7 @@ class Login(ModelBase):
         return f"{self.platform}:{self.adapter}_{self.user.id}#{self.sn}"
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class LoginPartial(Login):
     platform: str | None = None
     user: User | None = None
@@ -420,7 +423,7 @@ class MessageObject(ModelBase):
     @classmethod
     def before_parse(cls, raw: dict):
         if "elements" in raw and "content" not in raw:
-            content = [RawElement(*item.values()) for item in raw["elements"]]
+            content = [RawElement.parse_raw(item) for item in raw["elements"]]
             raw["content"] = "".join(str(i) for i in content)
 
     __converter__ = {
@@ -479,7 +482,7 @@ class Event(ModelBase):
         "button": ButtonInteraction.parse,
         "channel": Channel.parse,
         "guild": Guild.parse,
-        "login": Login.parse,
+        "login": LoginPartial.parse,
         "member": Member.parse,
         "message": MessageObject.parse,
         "operator": User.parse,
@@ -492,6 +495,7 @@ class Event(ModelBase):
     def before_parse(cls, raw: dict):
         if "id" in raw and "sn" not in raw:
             raw["sn"] = raw["id"]
+
         if "platform" in raw and "self_id" in raw and "login" not in raw:
             raw["login"] = {
                 "sn": 0,

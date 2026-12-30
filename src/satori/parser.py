@@ -13,14 +13,14 @@ def escape(text: str, inline: bool = False) -> str:
 
 
 uc_escape_pat1 = re.compile(r"&#(\d+);")
-uc_escape_pat2 = re.compile(r"&#x([0-9a-f]+);")
-uc_escape_pat3 = re.compile(r"&(amp|#38|#x26);")
+uc_escape_pat2 = re.compile(r"&#x([0-9a-f]+);", re.IGNORECASE)
+uc_escape_pat3 = re.compile(r"&(amp|#38|#x26|#X26);")
 
 
 def unescape(text: str) -> str:
     result = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
-    result = uc_escape_pat1.sub(lambda m: m[0] if m[1] == "38" else chr(int(m[1])), result)
-    result = uc_escape_pat2.sub(lambda m: m[0] if m[1] == "26" else chr(int(m[1], 16)), result)
+    result = uc_escape_pat1.sub(lambda m: m[0] if m[1] == "38" else chr(int(m[1]) & 0xFFFF), result)
+    result = uc_escape_pat2.sub(lambda m: m[0] if m[1] == "26" else chr(int(m[1], 16) & 0xFFFF), result)
     return uc_escape_pat3.sub("&", result)
 
 
@@ -148,6 +148,13 @@ class Element:
                 elem.attrs["text"] = ""
         return elem
 
+    @classmethod
+    def parse_raw(cls, raw: dict) -> "Element":
+        type_ = raw.get("type", "text")
+        attrs = raw.get("attrs", {})
+        children = [cls.parse_raw(c) for c in raw.get("children", [])]
+        return cls.parse(type_, attrs, children)
+
     def tag(self):
         if self.type == "component":
             if is_ := self.attrs.get("is"):
@@ -202,6 +209,7 @@ comb_pat = re.compile(" *([ >+~]) *")
 def parse_selector(input: str) -> list[list[Selector]]:
     def _quert(query: str) -> list[Selector]:
         selectors = []
+        query = query.strip()
         combinator = " "
         while mat := comb_pat.search(query):
             selectors.append(
@@ -358,7 +366,9 @@ def parse_tokens(tokens: list[str | Token], context: dict | None = None) -> list
             while mat := attr_pat.search(token.extra):
                 key = mat.group(1)
                 groupdict = mat.groupdict()
-                v2 = groupdict.get("value2") or groupdict.get("value1")
+                v2 = groupdict.get("value2")
+                if v2 is None:
+                    v2 = groupdict.get("value1")
                 curly = groupdict.get("curly")
                 if curly and context is not None:
                     attrs[key] = interpolate(curly, context)
