@@ -190,7 +190,6 @@ class Element:
 Combinator: TypeAlias = Literal[" ", ">", "+", "~"]
 
 
-
 @dataclass(slots=True)
 class Selector:
     type: str

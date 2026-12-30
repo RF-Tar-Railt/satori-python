@@ -1,5 +1,5 @@
-import sys
 import dataclasses
+import sys
 from base64 import b64encode
 from collections.abc import Callable, Sequence
 from dataclasses import MISSING, InitVar, dataclass, field
@@ -658,11 +658,17 @@ class Raw(Element):
 
 
 if sys.version_info >= (3, 13):
+
     def _build_init(cls, params: list[str], lines: list[str], locals_: dict[str, Any]):
-        func_buidler = dataclasses._FuncBuilder(globals())
-        func_builder.add_fn('__init__', params, lines, locals=locals_, return_type=None)
+        for i, line in enumerate(lines):
+            if not line.startswith("  "):
+                lines[i] = "  " + line
+        func_builder = dataclasses._FuncBuilder(globals())
+        func_builder.add_fn("__init__", params, lines, locals=locals_, return_type=None)
         func_builder.add_fns_to_class(cls)
+
 else:
+
     def _build_init(cls, params: list[str], lines: list[str], locals_: dict[str, Any]):
         fn = dataclasses._create_fn(  # type: ignore
             "__init__", params, lines, locals=locals_, globals=globals(), return_type=None
@@ -682,6 +688,7 @@ def _hook_init(cls):
         return
     self_name = "__dataclass_self__" if "self" in cls.__dataclass_fields__ else "self"
     locals = {f"_type_{f.name}": f.type for f in all_init_fields}
+    locals.update({f"__dataclass_type_{f.name}__": f.type for f in all_init_fields})
     locals.update(
         {
             "MISSING": MISSING,
