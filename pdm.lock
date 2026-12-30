@@ -5,7 +5,7 @@
 groups = ["default", "dev", "msgspec"]
 strategy = []
 lock_version = "4.6.0"
-content_hash = "sha256:7387e07422a6a3ef4cbc89ff036d3b028cc28d358d17f2273b48f2cbc8294304"
+content_hash = "sha256:04a79cee17c1d2818dff07a6a2c934b0b140b4e79074300544b8f98af4afcca2"
 
 [[metadata.targets]]
 requires_python = "~=3.10"
@@ -1339,15 +1339,15 @@ files = [
 
 [[package]]
 name = "pdm-backend"
-version = "2.5.0"
-requires_python = ">=3.9"
+version = "2.3.3"
+requires_python = ">=3.8"
 summary = "The build backend used by PDM that supports latest packaging standards"
 dependencies = [
     "importlib-metadata>=3.6; python_version < \"3.10\"",
 ]
 files = [
-    {file = "pdm_backend-2.5.0-py3-none-any.whl", hash = "sha256:5b8746b567a16a1fd506ce66ee28e89d46374526f52238aa1b96cc2c08245c63"},
-    {file = "pdm_backend-2.5.0.tar.gz", hash = "sha256:7953b994563d3151755e3364b9d0cfe817ed0eaecdf27c8f777f412d26bcd98a"},
+    {file = "pdm_backend-2.3.3-py3-none-any.whl", hash = "sha256:db6e86de8ca84e4264c35a620877b14aba8092ad7a34de395715553144668823"},
+    {file = "pdm_backend-2.3.3.tar.gz", hash = "sha256:a8616f628ec84353d7a0ba86b228dcf01bab5debc9e4d1a29e5311a52425d594"},
 ]
 
 [[package]]
